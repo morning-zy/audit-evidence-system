@@ -181,5 +181,14 @@ const API = {
     vsDelete: (id) => request('/variable-sampling/' + id, {method: 'DELETE'}),
 
     /* 日志 */
-    logPage: (p) => request('/log/page' + qs(p))
+    logPage: (p) => request('/log/page' + qs(p)),
+
+    /* ---------- 用户管理 ---------- */
+    userPage: (p) => request('/user/page' + qs(p)),
+    userCreate: (b) => request('/user', {method: 'POST', body: b}),
+    userUpdate: (id, b) => request('/user/' + id, {method: 'PUT', body: b}),
+    userStatus: (id, status) => request('/user/' + id + '/status?status=' + status, {method: 'PUT'}),
+    userResetPwd: (id, pwd) => request('/user/' + id + '/password', {method: 'PUT', body: {newPassword: pwd}}),
+    userDepartments: () => request('/user/departments'),
+    userRoles: () => request('/user/roles')
 };

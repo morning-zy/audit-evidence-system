@@ -42,6 +42,12 @@ const NAV = [
             {key: 'review', name: '复核待办', icon: 'review', title: '复核待办', desc: '待复核证据清单，仅审计主管可操作'},
             {key: 'logs', name: '操作日志', icon: 'log', title: '操作日志', desc: '系统操作留痕（仅审计主管可见）', adminOnly: true}
         ]
+    },
+    {
+        label: '系统管理', items: [
+            {key: 'users', name: '用户管理', icon: 'role', title: '用户管理',
+             desc: '事务所人员与岗位配置：角色由制度固定，人员自己维护', adminOnly: true}
+        ]
     }
 ];
 
@@ -3170,7 +3176,274 @@ VS.remove = function (id, after) {
 };
 
 /* ==========================================================================
-   十三、启动
+   十三、用户管理
+   --------------------------------------------------------------------------
+   这里只改"人"，不改"角色"。角色（项目负责人 / 部门经理 / 主任会计师）
+   对应三级复核制度，是准则规定的，不是可配置项；
+   事务所要做的是把所里的人按岗位建进来。
+   ========================================================================== */
+ROUTES.users = async function () {
+    if (!App.isAdmin()) {
+        return go('dashboard');
+    }
+    setCrumb([{text: '系统管理'}, {text: '用户管理'}]);
+    content().innerHTML = `
+        <div class="page-head">
+            <div>
+                <h1 class="page-title">用户管理</h1>
+                <p class="page-desc">角色由三级复核制度固定，人员由事务所自己维护</p>
+            </div>
+            <div class="flex">
+                <button class="btn btn-sm" id="btn-refresh">${Icon.refresh} 刷新</button>
+                <button class="btn btn-sm btn-primary" id="btn-new">${Icon.plus} 新建用户</button>
+            </div>
+        </div>
+        <div class="card">
+            <div class="toolbar">
+                <div class="search-box">${Icon.search}<input type="text" id="f-u-kw" placeholder="搜索账号或姓名"></div>
+                <div class="filter-inline">
+                    <select id="f-u-role"><option value="">全部角色</option></select>
+                    <select id="f-u-status">
+                        <option value="">全部状态</option>
+                        <option value="1">启用</option>
+                        <option value="0">停用</option>
+                    </select>
+                </div>
+                <span class="grow"></span>
+                <button class="btn btn-sm" id="btn-search">${Icon.search} 查询</button>
+            </div>
+            <div id="u-list-host">${loadingBox()}</div>
+            <div id="u-pager-host"></div>
+        </div>`;
+
+    content().querySelector('#btn-refresh').onclick = () => go('users');
+    content().querySelector('#btn-new').onclick = () => UserPage.form(null);
+    content().querySelector('#btn-search').onclick = () => UserPage.load();
+    content().querySelector('#f-u-kw').onkeydown = (e) => {
+        if (e.key === 'Enter') UserPage.load();
+    };
+    content().querySelector('#f-u-role').onchange = () => UserPage.load();
+    content().querySelector('#f-u-status').onchange = () => UserPage.load();
+
+    UserPage.page = {pageNum: 1, pageSize: 15};
+    UserPage.roles = await UserPage.fetchRoles();
+    UserPage.departments = await UserPage.fetchDepartments();
+
+    document.getElementById('f-u-role').innerHTML = '<option value="">全部角色</option>' +
+        UserPage.roles.map(r => `<option value="${r.value}">${Fmt.esc(r.label)}</option>`).join('');
+
+    UserPage.load();
+};
+
+const UserPage = {
+    page: {pageNum: 1, pageSize: 15},
+    roles: [],
+    departments: [],
+
+    /* 角色/部门清单都取自后端，前端不硬编码一份，避免改了一边忘另一边 */
+    fetchRoles: async function () {
+        try {
+            return (await API.userRoles()) || [];
+        } catch (e) {
+            return [];
+        }
+    },
+
+    fetchDepartments: async function () {
+        try {
+            return (await API.userDepartments()) || [];
+        } catch (e) {
+            return [];
+        }
+    },
+
+    roleLabel: function (code) {
+        const r = this.roles.find(x => x.value === code);
+        return r ? r.label : code;
+    },
+
+    deptName: function (id) {
+        if (id === null || id === undefined || id === '') return '-';
+        const d = this.departments.find(x => String(x.value) === String(id));
+        return d ? d.label : '-';
+    },
+
+    load: async function () {
+        const host = document.getElementById('u-list-host');
+        host.innerHTML = loadingBox();
+
+        let res;
+        try {
+            res = await API.userPage({
+                pageNum: this.page.pageNum,
+                pageSize: this.page.pageSize,
+                keyword: document.getElementById('f-u-kw').value.trim(),
+                role: document.getElementById('f-u-role').value,
+                status: document.getElementById('f-u-status').value || undefined
+            });
+        } catch (e) {
+            host.innerHTML = emptyBox('加载失败', e.message);
+            return;
+        }
+
+        const rows = res.records || [];
+        if (!rows.length) {
+            host.innerHTML = emptyBox('没有匹配的用户');
+            document.getElementById('u-pager-host').innerHTML = '';
+            return;
+        }
+
+        host.innerHTML = `<div class="table-wrap"><table>
+            <thead><tr><th>姓名 / 账号</th><th>角色</th><th>部门</th><th>工号</th>
+                <th>手机</th><th>状态</th><th>最后登录</th><th style="width:180px">操作</th></tr></thead>
+            <tbody>${rows.map(u => this.row(u)).join('')}</tbody></table></div>`;
+
+        host.querySelectorAll('[data-act]').forEach(btn => {
+            btn.onclick = () => {
+                const u = rows.find(x => String(x.id) === btn.dataset.uid);
+                if (!u) return;
+                if (btn.dataset.act === 'edit') this.form(u);
+                if (btn.dataset.act === 'pwd') this.resetPassword(u);
+                if (btn.dataset.act === 'toggle') this.toggle(u);
+            };
+        });
+
+        const pg = pager(res, (n) => {
+            this.page.pageNum = n;
+            this.load();
+        });
+        const pagerHost = document.getElementById('u-pager-host');
+        pagerHost.innerHTML = pg.html;
+        pg.bind(pagerHost);
+    },
+
+    row: function (u) {
+        const isSelf = String(u.id) === String(App.user.userId);
+        const enabled = Number(u.status) === 1;
+        return `<tr>
+            <td class="primary">${Fmt.esc(u.realName)}
+                <div class="sub mono">${Fmt.esc(u.username)}${isSelf ? '（当前账号）' : ''}</div></td>
+            <td>${Fmt.esc(this.roleLabel(u.role))}</td>
+            <td>${Fmt.esc(this.deptName(u.deptId))}</td>
+            <td class="mono">${Fmt.esc(u.employeeNo || '-')}</td>
+            <td class="mono">${Fmt.esc(u.phone || '-')}</td>
+            <td>${enabled ? '<span class="tag tag-green">启用</span>'
+                : '<span class="tag tag-danger">停用</span>'}</td>
+            <td class="mono" style="font-size:11px">${u.lastLogin ? Fmt.dt(u.lastLogin) : '从未登录'}</td>
+            <td>
+                <button class="btn btn-sm btn-ghost" data-act="edit" data-uid="${u.id}">编辑</button>
+                <button class="btn btn-sm btn-ghost" data-act="pwd" data-uid="${u.id}">重置密码</button>
+                ${isSelf ? '' : `<button class="btn btn-sm btn-ghost" data-act="toggle" data-uid="${u.id}">${enabled ? '停用' : '启用'}</button>`}
+            </td>
+        </tr>`;
+    },
+
+    /* 新建 / 编辑共用一套表单；账号和密码只在新建时出现 */
+    form: function (u) {
+        const isEdit = !!u;
+        const roleOpts = this.roles.map(r =>
+            `<option value="${r.value}" ${u && u.role === r.value ? 'selected' : ''}>${Fmt.esc(r.label)}</option>`
+        ).join('');
+        const deptOpts = '<option value="">未分配</option>' + this.departments.map(d =>
+            `<option value="${d.value}" ${u && String(u.deptId) === String(d.value) ? 'selected' : ''}>${Fmt.esc(d.label)}</option>`
+        ).join('');
+
+        Modal.open({
+            title: isEdit ? '编辑用户' : '新建用户',
+            wide: true,
+            body: `
+                <div class="form-row">
+                    <div class="field"><label>真实姓名<span class="req">*</span></label>
+                        <input type="text" data-field="realName" value="${Fmt.esc(u ? u.realName : '')}"
+                               placeholder="如：陈立"></div>
+                    <div class="field"><label>工号</label>
+                        <input type="text" data-field="employeeNo" value="${Fmt.esc(u ? (u.employeeNo || '') : '')}"
+                               placeholder="如：E2011"></div>
+                </div>
+                ${isEdit ? '' : `
+                <div class="form-row">
+                    <div class="field"><label>登录账号<span class="req">*</span></label>
+                        <input type="text" data-field="username" placeholder="4-32 位字母 / 数字 / 下划线"></div>
+                    <div class="field"><label>初始密码<span class="req">*</span></label>
+                        <input type="text" data-field="password" value="123456"></div>
+                </div>`}
+                <div class="form-row">
+                    <div class="field"><label>角色<span class="req">*</span></label>
+                        <select data-field="role">${roleOpts}</select></div>
+                    <div class="field"><label>所属部门</label>
+                        <select data-field="deptId">${deptOpts}</select></div>
+                </div>
+                <div class="field mb-16"><label>手机号</label>
+                    <input type="text" data-field="phone" value="${Fmt.esc(u ? (u.phone || '') : '')}"
+                           placeholder="11 位手机号"></div>
+                ${isEdit ? '<p class="page-desc" style="margin:0">账号是登录凭证，不可修改；改密码请用「重置密码」。</p>' : ''}`,
+            footer: `<button class="btn" data-dismiss>取消</button>
+                     <button class="btn btn-primary" id="m-save">保存</button>`,
+            onMount(el, close) {
+                el.querySelector('#m-save').onclick = async () => {
+                    const body = collectForm(el);
+                    if (!body.realName) return Toast.error('姓名不能为空');
+                    if (!isEdit && (!body.username || !body.password)) {
+                        return Toast.error('账号和初始密码不能为空');
+                    }
+                    const btn = el.querySelector('#m-save');
+                    btn.disabled = true;
+                    try {
+                        if (isEdit) {
+                            await API.userUpdate(u.id, body);
+                            Toast.ok('已保存');
+                        } else {
+                            await API.userCreate(body);
+                            Toast.ok('用户已创建');
+                        }
+                        close();
+                        UserPage.load();
+                    } catch (e) {
+                        Toast.error(e.message);
+                        btn.disabled = false;
+                    }
+                };
+            }
+        });
+    },
+
+    resetPassword: function (u) {
+        Modal.open({
+            title: '重置密码 · ' + u.realName,
+            body: `<div class="field"><label>新密码<span class="req">*</span></label>
+                       <input type="text" id="m-newpwd" placeholder="6-32 位"></div>
+                   <p class="page-desc" style="margin:0">重置后请让本人首次登录即修改。此操作会记入操作日志。</p>`,
+            footer: `<button class="btn" data-dismiss>取消</button>
+                     <button class="btn btn-primary" id="m-ok">确认重置</button>`,
+            onMount(el, close) {
+                el.querySelector('#m-ok').onclick = async () => {
+                    const pwd = el.querySelector('#m-newpwd').value.trim();
+                    if (pwd.length < 6) return Toast.error('密码至少 6 位');
+                    try {
+                        await API.userResetPwd(u.id, pwd);
+                        Toast.ok('密码已重置');
+                        close();
+                    } catch (e) {
+                        Toast.error(e.message);
+                    }
+                };
+            }
+        });
+    },
+
+    toggle: function (u) {
+        const next = Number(u.status) === 1 ? 0 : 1;
+        const word = next === 1 ? '启用' : '停用';
+        Modal.confirm(word + '用户', `确定要${word}「${u.realName}」吗？`, async () => {
+            await API.userStatus(u.id, next);
+            Toast.ok('已' + word);
+            UserPage.load();
+        }, next === 0);
+    }
+};
+
+/* ==========================================================================
+   十四、启动
    ========================================================================== */
 (function bootstrap() {
     document.getElementById('logout-btn').onclick = async () => {

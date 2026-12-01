@@ -57,6 +57,16 @@ public class Enums {
             return false;
         }
 
+        /** 编码转中文名；未知编码原样返回，避免把 null 拼进界面 */
+        public static String descOf(String code) {
+            for (Role r : values()) {
+                if (r.code.equals(code)) {
+                    return r.desc;
+                }
+            }
+            return code;
+        }
+
         /**
          * 该角色对应哪一级复核权。返回 null 表示无复核权。
          *

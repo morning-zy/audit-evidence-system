@@ -58,6 +58,13 @@ public enum ResultCode {
     VARIABLE_SAMPLING_ALREADY_CONCLUDED(3017, "该抽样已出具结论，不能再修改样本"),
     VARIABLE_SAMPLING_ITEM_INCOMPLETE(3018, "样本缺少审定金额，不能评价"),
 
+    /* ---------- 用户管理 ---------- */
+    USERNAME_EXISTS(3020, "登录账号已存在"),
+    USER_NOT_FOUND(3021, "用户不存在"),
+    USER_SELF_OPERATION_DENIED(3022, "不能停用或降级自己的账号"),
+    LAST_ADMIN_DENIED(3023, "至少要保留一个启用的审计主管"),
+    ROLE_ILLEGAL(3024, "角色不存在"),
+
     /* ---------- 系统 ---------- */
     SYSTEM_ERROR(5000, "系统内部错误"),
     FILE_UPLOAD_ERROR(5001, "文件上传失败"),

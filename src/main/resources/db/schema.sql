@@ -42,7 +42,7 @@ CREATE TABLE sys_user (
     password      VARCHAR(128) NOT NULL COMMENT '密码(BCrypt)',
     real_name     VARCHAR(64)  NOT NULL COMMENT '真实姓名',
     employee_no   VARCHAR(32)  NULL COMMENT '工号',
-    role          VARCHAR(32)  NOT NULL COMMENT '角色: ADMIN审计主管 AUDITOR审计员 VIEWER查阅人',
+    role          VARCHAR(32)  NOT NULL COMMENT '角色: ADMIN审计主管 AUDITOR审计员 VIEWER查阅人 LEADER项目负责人 MANAGER部门经理 PARTNER主任会计师',
     dept_id       BIGINT       NULL COMMENT '所属部门ID',
     phone         VARCHAR(32)  NULL COMMENT '手机号',
     status        TINYINT      NOT NULL DEFAULT 1 COMMENT '状态 1启用 0禁用',

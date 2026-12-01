@@ -15,10 +15,12 @@ INSERT INTO sys_department (id, dept_code, dept_name, parent_id, leader_id, stat
 (3, 'D003', '风险管理部', 0, 4, 1);
 
 -- 用户 (密码均为 123456)
+-- 说明：以下全部是演示账号，姓名均为虚构（张三/李四/王五 这类占位名）。
+-- 真实部署时不需要改这里，直接在「系统管理 → 用户管理」里建自己事务所的账号即可。
 -- BCrypt hash of "123456": $2a$10$.QFuy4ZMXRauoJkpA1.On./T2hn/6yPDMmxp064D302vUEdY8iyM6
 -- 注意: 此哈希已用 BCryptPasswordEncoder.matches() 实测校验通过
 INSERT INTO sys_user (id, username, password, real_name, employee_no, role, dept_id, phone, status) VALUES
-(1, 'admin',   '$2a$10$.QFuy4ZMXRauoJkpA1.On./T2hn/6yPDMmxp064D302vUEdY8iyM6', '马宁',   'E1001', 'ADMIN',   1, '13800000001', 1),
+(1, 'admin',   '$2a$10$.QFuy4ZMXRauoJkpA1.On./T2hn/6yPDMmxp064D302vUEdY8iyM6', '林远',   'E1001', 'ADMIN',   1, '13800000001', 1),
 (2, 'zhangsan','$2a$10$.QFuy4ZMXRauoJkpA1.On./T2hn/6yPDMmxp064D302vUEdY8iyM6', '张三',   'E1002', 'ADMIN',   1, '13800000002', 1),
 (3, 'lisi',    '$2a$10$.QFuy4ZMXRauoJkpA1.On./T2hn/6yPDMmxp064D302vUEdY8iyM6', '李四',   'E1003', 'AUDITOR', 2, '13800000003', 1),
 (4, 'wangwu',  '$2a$10$.QFuy4ZMXRauoJkpA1.On./T2hn/6yPDMmxp064D302vUEdY8iyM6', '王五',   'E1004', 'AUDITOR', 2, '13800000004', 1),
