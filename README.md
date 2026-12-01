@@ -146,7 +146,9 @@ Windows + Git Bash 下如果 `mvn` 交互异常，用仓库里的包装脚本 `.
 
 ### 接口文档
 
-启动后访问 [http://localhost:8090/api/swagger-ui.html](http://localhost:8090/api/swagger-ui.html) ，48 个接口，支持点右上角 Authorize 填 token 调试。
+启动后访问 [http://localhost:8090/api/swagger-ui.html](http://localhost:8090/api/swagger-ui.html) ，57 个接口，支持点右上角 Authorize 填 token 调试。
+
+> 第一次跑、卡在某一步，看 [`docs/从零启动-手把手.md`](docs/从零启动-手把手.md)：每一步都写了「敲什么 / 应该看到什么 / 报错怎么办」。
 
 ---
 
@@ -486,6 +488,7 @@ audit-evidence-system/
 
 | 文件 | 内容 |
 |---|---|
+| [`docs/从零启动-手把手.md`](docs/从零启动-手把手.md) | 第一次跑照着做：8 步，每步带「应该看到什么」和报错解法 |
 | [`docs/启动与排查手册.md`](docs/启动与排查手册.md) | 三个进程各自干什么、为什么必须按顺序起、两条启动路径、故障对照表 |
 | [`tools/README.md`](tools/README.md) | 7 个验证脚本：接口冒烟、压测、缓存击穿、前后端算法一致性比对 |
 | [`docs/screenshots/`](docs/screenshots) | 界面截图，README 引用的就是这些 |
