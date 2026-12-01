@@ -293,6 +293,28 @@ a {
     margin-left: 2px;
 }
 
+/* AI 起草条：标签和按钮同行，说明文字在下方预留固定高度，
+   避免生成前后高度跳动把下面的 textarea 顶来顶去 */
+.ai-draft-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 4px;
+}
+
+.ai-draft-head label {
+    margin-bottom: 0;
+}
+
+.ai-draft-note {
+    min-height: 16px;
+    margin-bottom: 6px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--tx-3);
+}
+
 input[type="text"],
 input[type="password"],
 input[type="date"],
