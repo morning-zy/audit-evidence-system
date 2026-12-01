@@ -2,6 +2,7 @@ package com.maning.audit.controller;
 
 import com.maning.audit.annotation.Log;
 import com.maning.audit.common.result.Result;
+import com.maning.audit.common.util.RiskBasedSamplingAdvisor;
 import com.maning.audit.dto.SamplingItemDTO;
 import com.maning.audit.dto.SamplingPlanDTO;
 import com.maning.audit.service.SamplingService;
@@ -38,6 +39,24 @@ import java.util.List;
 public class SamplingController {
 
     private final SamplingService samplingService;
+
+    /**
+     * 风险导向抽样参数建议
+     *
+     * <p>放在"创建计划"之前，是因为使用顺序就是"先看建议、再建计划"。
+     * 它不写库、不改任何数据，纯粹是"把制度口径摆到台面上"：
+     * 审计人员可以不听建议，但要自己知道偏离了哪一档。
+     */
+    @Operation(summary = "风险导向抽样参数建议",
+            description = "按项目风险等级给出可容忍偏差率、信赖过度风险与样本量建议。"
+                    + "仅建议，不强制；低于建议值需在底稿中说明理由")
+    @GetMapping("/advice")
+    public Result<RiskBasedSamplingAdvisor.Advice> advice(
+            @RequestParam Long projectId,
+            @RequestParam int populationSize,
+            @RequestParam(defaultValue = "0") double expectedRate) {
+        return Result.success(samplingService.adviseRiskBasedParams(projectId, populationSize, expectedRate));
+    }
 
     @Log(module = "审计抽样", value = "创建抽样计划")
     @Operation(summary = "创建抽样计划",

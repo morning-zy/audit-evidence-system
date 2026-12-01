@@ -5,6 +5,7 @@ import com.maning.audit.common.constant.Enums;
 import com.maning.audit.common.context.UserContext;
 import com.maning.audit.common.exception.BusinessException;
 import com.maning.audit.common.result.ResultCode;
+import com.maning.audit.common.util.RiskBasedSamplingAdvisor;
 import com.maning.audit.common.util.SamplingCalculator;
 import com.maning.audit.dto.SamplingItemDTO;
 import com.maning.audit.dto.SamplingPlanDTO;
@@ -68,6 +69,18 @@ public class SamplingServiceImpl implements SamplingService {
     private static final int RATE_SCALE = 4;
 
     /* ==================== 创建 ==================== */
+
+    @Override
+    public RiskBasedSamplingAdvisor.Advice adviseRiskBasedParams(Long projectId, int populationSize,
+                                                                 double expectedRate) {
+        AuditProject project = projectMapper.selectById(projectId);
+        if (project == null) {
+            throw new BusinessException(ResultCode.DATA_NOT_FOUND, "项目不存在或已删除");
+        }
+        // 风险等级为空时按"中"处理：宁可多抽，不可少抽
+        int riskLevel = project.getRiskLevel() == null ? 2 : project.getRiskLevel();
+        return RiskBasedSamplingAdvisor.advise(riskLevel, populationSize, expectedRate);
+    }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
