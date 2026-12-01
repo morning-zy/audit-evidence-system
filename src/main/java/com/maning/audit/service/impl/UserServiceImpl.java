@@ -124,13 +124,19 @@ public class UserServiceImpl implements UserService {
         boolean roleChanged = !role.equals(target.getRole());
         boolean isSelf = Objects.equals(target.getId(), UserContext.getUserId());
 
-        if (isSelf && roleChanged) {
-            throw new BusinessException(ResultCode.USER_SELF_OPERATION_DENIED,
-                    "不能修改自己的角色 —— 否则会把自己踢出用户管理页，之后没人能改回来");
-        }
-        if (roleChanged && isLastActiveAdmin(target)) {
-            throw new BusinessException(ResultCode.LAST_ADMIN_DENIED,
-                    "系统至少要保留一个启用的审计主管");
+        if (roleChanged) {
+            // 先判"会不会让主管断档"，再判"是不是在动自己"。
+            // 顺序不能反：如果先判 isSelf，那么在只有一名主管时，
+            // 他自己降级会先命中 USER_SELF_OPERATION_DENIED，
+            // 于是 LAST_ADMIN_DENIED 这条规则永远走不到，成了死代码。
+            if (isLastActiveAdmin(target)) {
+                throw new BusinessException(ResultCode.LAST_ADMIN_DENIED,
+                        "系统至少要保留一个启用的审计主管");
+            }
+            if (isSelf) {
+                throw new BusinessException(ResultCode.USER_SELF_OPERATION_DENIED,
+                        "不能修改自己的角色 —— 否则会把自己踢出用户管理页，之后没人能改回来");
+            }
         }
 
         SysUser update = new SysUser();
@@ -159,13 +165,19 @@ public class UserServiceImpl implements UserService {
         if (s != 0 && s != 1) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "状态只能是 1(启用) 或 0(停用)");
         }
-        if (s == 0 && Objects.equals(target.getId(), UserContext.getUserId())) {
-            throw new BusinessException(ResultCode.USER_SELF_OPERATION_DENIED,
-                    "不能停用自己的账号");
-        }
-        if (s == 0 && isLastActiveAdmin(target)) {
-            throw new BusinessException(ResultCode.LAST_ADMIN_DENIED,
-                    "系统至少要保留一个启用的审计主管");
+        if (s == 0) {
+            // 同样先判断档，再判自伤。
+            // 唯一一名主管要停自己时，应该告诉他"系统不能没有主管"，
+            // 而不是"不能停用自己"——后者听起来像可以找别人来停，
+            // 但实际上没有任何别人有权限。
+            if (isLastActiveAdmin(target)) {
+                throw new BusinessException(ResultCode.LAST_ADMIN_DENIED,
+                        "系统至少要保留一个启用的审计主管");
+            }
+            if (Objects.equals(target.getId(), UserContext.getUserId())) {
+                throw new BusinessException(ResultCode.USER_SELF_OPERATION_DENIED,
+                        "不能停用自己的账号");
+            }
         }
 
         SysUser update = new SysUser();

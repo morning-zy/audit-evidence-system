@@ -17,7 +17,8 @@ const Icon = {
     refresh: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M13 8a5 5 0 11-1.6-3.7M13 2.5V5.5H10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     download: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 3v7M4.8 7.2L8 10.5l3.2-3.3M3 13h10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     back: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M9.5 3.5L5 8l4.5 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    sampling: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2.2" y="2.2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8.8" y="2.2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="2.2" y="8.8" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M9.4 11.4l1.3 1.3 2.4-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    sampling: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2.2" y="2.2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="8.8" y="2.2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="2.2" y="8.8" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><path d="M9.4 11.4l1.3 1.3 2.4-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    role: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5.2" r="2.6" stroke="currentColor" stroke-width="1.2"/><path d="M3.1 13.3c0-2.4 2.2-3.9 4.9-3.9s4.9 1.5 4.9 3.9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>'
 };
 
 /* ---------- 枚举字典（与后端 Enums.java 一一对应，前端只做展示映射） ---------- */

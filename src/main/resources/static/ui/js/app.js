@@ -127,7 +127,7 @@ function renderNav() {
         if (!items.length) return '';
         return `<div class="nav-label">${group.label}</div>` + items.map(it => `
             <div class="nav-item" data-key="${it.key}">
-                ${Icon[it.icon]}<span class="lbl">${it.name}</span>
+                ${Icon[it.icon] || Icon.dash}<span class="lbl">${it.name}</span>
             </div>`).join('');
     }).join('');
 

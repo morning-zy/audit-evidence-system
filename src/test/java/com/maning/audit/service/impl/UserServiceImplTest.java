@@ -205,6 +205,9 @@ class UserServiceImplTest {
             loginAs(1L, Enums.Role.ADMIN);
             when(userMapper.selectById(1L)).thenReturn(
                     user(1L, "admin", "林远", "ADMIN", 1));
+            // 显式声明"还有一名启用的主管"，否则 Mockito 对 Long 默认返回 0，
+            // 会被判成"唯一主管"，先命中 LAST_ADMIN_DENIED
+            when(userMapper.selectCount(any())).thenReturn(2L);
 
             UserUpdateDTO dto = new UserUpdateDTO();
             dto.setId(1L);
@@ -234,16 +237,16 @@ class UserServiceImplTest {
         }
 
         @Test
-        @DisplayName("降级最后一个审计主管 -> 拒绝：系统会没人管")
-        void cannotDemoteLastAdmin() {
+        @DisplayName("唯一主管把自己降级 -> 拒绝：系统会没人管")
+        void cannotDemoteSoleAdmin() {
             loginAs(1L, Enums.Role.ADMIN);
-            when(userMapper.selectById(2L)).thenReturn(
-                    user(2L, "zhangsan", "张三", "ADMIN", 1));
+            when(userMapper.selectById(1L)).thenReturn(
+                    user(1L, "admin", "林远", "ADMIN", 1));
             when(userMapper.selectCount(any())).thenReturn(1L);
 
             UserUpdateDTO dto = new UserUpdateDTO();
-            dto.setId(2L);
-            dto.setRealName("张三");
+            dto.setId(1L);
+            dto.setRealName("林远");
             dto.setRole("AUDITOR");
 
             assertThatThrownBy(() -> userService.update(dto))
@@ -253,11 +256,31 @@ class UserServiceImplTest {
         }
 
         @Test
-        @DisplayName("停用自己 -> 拒绝")
-        void cannotDisableSelf() {
+        @DisplayName("还有别的主管时也不能改自己角色 -> 拒绝：会把自己踢出管理页")
+        void cannotDemoteSelfWhenOtherAdminExists() {
             loginAs(1L, Enums.Role.ADMIN);
             when(userMapper.selectById(1L)).thenReturn(
                     user(1L, "admin", "林远", "ADMIN", 1));
+            when(userMapper.selectCount(any())).thenReturn(2L);
+
+            UserUpdateDTO dto = new UserUpdateDTO();
+            dto.setId(1L);
+            dto.setRealName("林远");
+            dto.setRole("AUDITOR");
+
+            assertThatThrownBy(() -> userService.update(dto))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getCode())
+                    .isEqualTo(ResultCode.USER_SELF_OPERATION_DENIED.getCode());
+        }
+
+        @Test
+        @DisplayName("还有别的主管时停用自己 -> 拒绝：会把自己锁在外面")
+        void cannotDisableSelfWhenOtherAdminExists() {
+            loginAs(1L, Enums.Role.ADMIN);
+            when(userMapper.selectById(1L)).thenReturn(
+                    user(1L, "admin", "林远", "ADMIN", 1));
+            when(userMapper.selectCount(any())).thenReturn(2L);
 
             assertThatThrownBy(() -> userService.changeStatus(1L, 0))
                     .isInstanceOf(BusinessException.class)
@@ -265,17 +288,31 @@ class UserServiceImplTest {
         }
 
         @Test
-        @DisplayName("停用最后一个审计主管 -> 拒绝（两个主管互相停用也拦得住）")
-        void cannotDisableLastAdmin() {
+        @DisplayName("唯一主管停用自己 -> 拒绝，且给出的是'不能没有主管'而不是'不能停自己'")
+        void cannotDisableSoleAdmin() {
+            loginAs(1L, Enums.Role.ADMIN);
+            when(userMapper.selectById(1L)).thenReturn(
+                    user(1L, "admin", "林远", "ADMIN", 1));
+            when(userMapper.selectCount(any())).thenReturn(1L);
+
+            assertThatThrownBy(() -> userService.changeStatus(1L, 0))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("至少要保留一个启用的审计主管");
+        }
+
+        @Test
+        @DisplayName("两个主管时可以停用另一个 -> 放行（这才是真实可走通的路径）")
+        void canDisableOtherAdminWhenTwoExist() {
             loginAs(1L, Enums.Role.ADMIN);
             when(userMapper.selectById(2L)).thenReturn(
                     user(2L, "zhangsan", "张三", "ADMIN", 1));
-            when(userMapper.selectCount(any())).thenReturn(1L);
+            when(userMapper.selectCount(any())).thenReturn(2L);
 
-            assertThatThrownBy(() -> userService.changeStatus(2L, 0))
-                    .isInstanceOf(BusinessException.class)
-                    .extracting(e -> ((BusinessException) e).getCode())
-                    .isEqualTo(ResultCode.LAST_ADMIN_DENIED.getCode());
+            userService.changeStatus(2L, 0);
+
+            ArgumentCaptor<SysUser> captor = ArgumentCaptor.forClass(SysUser.class);
+            verify(userMapper).updateById(captor.capture());
+            assertThat(captor.getValue().getStatus()).isZero();
         }
 
         @Test

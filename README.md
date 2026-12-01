@@ -13,7 +13,7 @@
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**334** 个单元测试 · **67.4%** 行覆盖 · **57** 个 REST 接口 · **9** 个业务页面
+**336** 个单元测试 · **67.5%** 行覆盖 · **57** 个 REST 接口 · **9** 个业务页面
 
 </div>
 
@@ -79,6 +79,14 @@
 | 变量抽样：列表 | 变量抽样：估计与精度 |
 |---|---|
 | ![变量抽样列表](docs/screenshots/06-variable-sampling.png) | ![变量抽样详情](docs/screenshots/07-variable-sampling-detail.png) |
+
+| 复核待办 | 操作日志 |
+|---|---|
+| ![复核待办](docs/screenshots/08-review.png) | ![操作日志](docs/screenshots/09-logs.png) |
+
+| 用户管理 | |
+|---|---|
+| ![用户管理](docs/screenshots/10-users.png) | 角色六种由制度固定，人员由事务所自己建；<br/>当前账号那一行不显示「停用」按钮 |
 
 > 属性抽样详情页里 `4.95% < 5.00%` 是真实算出来的：59 项零偏差、95% 置信水平，
 > 上限刚好压线通过。变量抽样详情页展示的是「点估计 + 抽样风险允许度 = 错报上限」的完整推导链。
@@ -393,7 +401,7 @@ P(X ≤ k | n, TDR) ≤ 风险水平   →  求最小 n
 ### 测试
 
 ```bash
-mvn test         # 334 个单元测试，约 8 秒
+mvn test         # 336 个单元测试，约 8 秒
 mvn verify       # 额外跑覆盖率门槛检查，不达标构建失败
 ```
 
@@ -415,9 +423,9 @@ mvn verify       # 额外跑覆盖率门槛检查，不达标构建失败
 | `LlmReviewAssistantTest` | 5 | 提示词构造 + 提示注入边界 + 真实连接失败降级 |
 | `UserServiceImplTest` | 18 | 用户管理：自锁保护、密码加密、角色口径 |
 | `JwtUtilTest` | 7 | 签发、解析、防篡改 |
-| **合计** | **334** | |
+| **合计** | **336** | |
 
-**JaCoCo 门槛**：行 ≥ 50%、分支 ≥ 45%，当前 **67.4% / 60.8%**。实体、DTO、Mapper 接口、启动类已从统计中排除 —— 把 getter/setter 算进覆盖率是自欺欺人。
+**JaCoCo 门槛**：行 ≥ 50%、分支 ≥ 45%，当前 **67.5% / 60.8%**。实体、DTO、Mapper 接口、启动类已从统计中排除 —— 把 getter/setter 算进覆盖率是自欺欺人。
 
 测试全部是 Mockito 纯单元测试，**不依赖数据库和 Redis**，所以 CI 里 6 秒跑完，不需要起中间件。
 
@@ -464,7 +472,7 @@ audit-evidence-system/
 │   ├── application.yml    # 公共配置
 │   ├── application-dev.yml    # 本地：127.0.0.1:3307 / 6380
 │   └── application-docker.yml # 容器：compose 服务名寻址
-├── src/test/java/         # 17 个测试类，334 个用例
+├── src/test/java/         # 17 个测试类，336 个用例
 ├── docs/screenshots/      # 界面截图
 ├── tools/                 # 压测 / 冒烟 / 一致性校验脚本（不参与构建）
 ├── Dockerfile
@@ -478,6 +486,7 @@ audit-evidence-system/
 
 | 文件 | 内容 |
 |---|---|
+| [`docs/启动与排查手册.md`](docs/启动与排查手册.md) | 三个进程各自干什么、为什么必须按顺序起、两条启动路径、故障对照表 |
 | [`tools/README.md`](tools/README.md) | 7 个验证脚本：接口冒烟、压测、缓存击穿、前后端算法一致性比对 |
 | [`docs/screenshots/`](docs/screenshots) | 界面截图，README 引用的就是这些 |
 | [`schema.sql`](src/main/resources/db/schema.sql) | 11 张表的 DDL，带字段注释与索引说明 |
@@ -491,7 +500,7 @@ audit-evidence-system/
 | 缓存 10.28 ms → 2.96 ms | [`tools/Benchmark.java`](tools/Benchmark.java)：50 并发跑 10 秒，取 P50/P95/P99 |
 | 击穿防护生效 | [`tools/CacheBreakdownTest.java`](tools/CacheBreakdownTest.java)：热点 key 过期瞬间并发打 |
 | 接口全链路可跑通 | [`tools/SmokeTest.java`](tools/SmokeTest.java)：登录 → 项目 → 事项 → 证据 → 复核 |
-| 334 个测试 / 67.4% 行覆盖 | `mvn verify`，明细报告在 `target/site/jacoco/index.html` |
+| 336 个测试 / 67.5% 行覆盖 | `mvn verify`，明细报告在 `target/site/jacoco/index.html` |
 | 镜像 425 MB | `docker image inspect --format '{{.Size}}'`，CI 里有断言 |
 
 ---
