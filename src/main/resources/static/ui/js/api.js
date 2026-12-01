@@ -137,6 +137,8 @@ const API = {
     evidenceReject: (id, comment) =>
         request('/evidence/' + id + '/reject' + qs({comment}), {method: 'PUT'}),
     evidenceFlows: (id) => request('/evidence/' + id + '/flows'),
+    // AI 复核提示：只读接口，可能触发一次模型调用（有 10 分钟缓存）
+    evidenceReviewAssistant: (id) => request('/evidence/' + id + '/review-assistant'),
     evidenceExport: (p) => request('/evidence/export' + qs(p), {raw: true}),
 
     /* 文件 */

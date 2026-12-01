@@ -1107,6 +1107,45 @@ EvidencePage.detail = async function (id) {
         ${legacyNote}`;
     };
 
+    /* ---- AI 复核提示 ----
+     * 只在复核中显示：草稿/已确认给提示没有意义，还会让用户以为系统在催他。
+     * 面板默认不自动请求 —— 模型调用有成本，也避免"只是打开详情页"就产生一条 AI 使用留痕。
+     */
+    const aiLevel = (l) => l === 'HIGH' ? ['high', '关注']
+        : l === 'MEDIUM' ? ['mid', '留意'] : ['info', '提示'];
+
+    const renderAi = (box, s) => {
+        box.innerHTML = `
+            <div class="ai-meta">
+                <span class="tag tag-ghost plain">${s.source === 'LLM'
+                    ? '大模型 · ' + Fmt.esc(s.model || '') : '规则引擎'}</span>
+                ${s.degraded ? `<span class="tag tag-ghost plain" style="color:var(--warn)"
+                    title="${Fmt.esc(s.degradeReason || '')}">模型不可用，已降级</span>` : ''}
+                ${s.cached ? '<span class="tag tag-ghost plain">缓存</span>' : ''}
+                <span class="txt-3 mono">${s.elapsedMs} ms</span>
+            </div>
+            ${(s.hints || []).map(h => {
+                const [cls, name] = aiLevel(h.level);
+                return `<div class="ai-hint ${cls}">
+                    <div class="ai-hint-hd"><span class="ai-badge">${name}</span>${Fmt.esc(h.title)}</div>
+                    <div class="ai-hint-detail">${Fmt.esc(h.detail)}</div>
+                    <div class="ai-hint-basis">依据：${Fmt.esc(h.basis)}</div>
+                </div>`;
+            }).join('')}
+            <div class="ai-disclaimer">${Fmt.esc(s.disclaimer || '')}</div>
+            <div style="margin-top:10px"><button class="btn btn-sm" data-ai="again">重新生成</button></div>`;
+    };
+
+    const aiSection = e.reviewing ? `
+        <div class="section-label">AI 复核提示
+            <span style="letter-spacing:0;font-weight:400">依据准则条款生成 · 不构成审计结论</span></div>
+        <div class="ai-box" id="ai-box">
+            <div class="ai-empty">
+                <span class="txt-3" style="line-height:1.6">按证据五维度、项目风险与流转历史，列出本级应关注的点。</span>
+                <button class="btn btn-sm" data-ai="ask">生成关注点</button>
+            </div>
+        </div>` : '';
+
     // 可执行操作，严格按后端状态机规则在前端做一次展示层预判（真正的校验在后端）
     const acts = [];
     if (App.canWrite() && (e.status === 0 || e.status === 3)) {
@@ -1134,6 +1173,8 @@ EvidencePage.detail = async function (id) {
                 <span class="nk">复核意见</span><span>${Fmt.esc(e.reviewComment)}</span></div>` : ''}
 
             ${reviewProgress(e, flows)}
+
+            ${aiSection}
 
             <div class="section-label">可靠性评定依据</div>
             <div class="rel-box" style="margin-top:0">
@@ -1185,6 +1226,24 @@ EvidencePage.detail = async function (id) {
             : `<div class="txt-3" style="font-size:12px">暂无流转记录</div>`}`,
         footer: acts.length ? acts.join('') : `<button class="btn" data-d-close>关闭</button>`,
         onMount(panel, close) {
+            // AI 面板：点击才请求，失败不影响复核操作（AI 挂了照样能走流程）
+            const aiBox = panel.querySelector('#ai-box');
+            if (aiBox) {
+                panel.querySelectorAll('[data-ai]').forEach(b => {
+                    b.onclick = async () => {
+                        b.disabled = true;
+                        b.textContent = '生成中…';
+                        try {
+                            renderAi(aiBox, await API.evidenceReviewAssistant(e.id));
+                        } catch (err) {
+                            Toast.error(err.message);
+                            b.disabled = false;
+                            b.textContent = '生成关注点';
+                        }
+                    };
+                });
+            }
+
             panel.querySelectorAll('[data-act]').forEach(b => {
                 b.onclick = async () => {
                     const act = b.dataset.act;
