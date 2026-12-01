@@ -139,10 +139,6 @@ const API = {
     evidenceFlows: (id) => request('/evidence/' + id + '/flows'),
     // AI 复核提示：只读接口，可能触发一次模型调用（有 10 分钟缓存）
     evidenceReviewAssistant: (id) => request('/evidence/' + id + '/review-assistant'),
-    // AI 起草复核意见：action 是人已经做出的决定（APPROVE/REJECT），AI 只负责措辞。
-    // 刻意不缓存 —— 复核人常要点两三次、每次改两个字再看结果
-    evidenceReviewComment: (id, action) =>
-        request('/evidence/' + id + '/review-comment' + qs({action})),
     evidenceExport: (p) => request('/evidence/export' + qs(p), {raw: true}),
 
     /* 文件 */

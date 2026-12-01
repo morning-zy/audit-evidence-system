@@ -1,8 +1,6 @@
 package com.maning.audit.service.impl;
 
-import com.maning.audit.ai.ReviewAction;
 import com.maning.audit.ai.ReviewAssistant;
-import com.maning.audit.ai.ReviewComment;
 import com.maning.audit.ai.ReviewContext;
 import com.maning.audit.ai.ReviewSuggestion;
 import com.maning.audit.common.constant.Enums;
@@ -69,71 +67,18 @@ public class ReviewAssistServiceImpl implements ReviewAssistService {
 
     @Override
     public ReviewSuggestion suggest(Long evidenceId) {
-        Prepared p = prepare(evidenceId);
-        AuditEvidence evidence = p.evidence();
-
-        String cacheKey = props.getCache().getAiReviewKey() + evidenceId
-                + ":" + evidence.getStatus()
-                + ":" + p.rejectCount()
-                + ":" + evidence.getReliability();
-
-        ReviewSuggestion cached = readCache(cacheKey);
-        if (cached != null) {
-            // 缓存里存的是原始结果，这里补打"命中缓存"标记，不写回（否则永远是 true）
-            cached.setCached(true);
-            return cached;
-        }
-
-        ReviewSuggestion suggestion = reviewAssistant.suggest(p.context());
-        log.info("生成复核提示: evidenceNo={}, source={}, degraded={}, hints={}, 耗时={}ms",
-                evidence.getEvidenceNo(), suggestion.getSource(), suggestion.isDegraded(),
-                suggestion.getHints().size(), suggestion.getElapsedMs());
-
-        writeCache(cacheKey, suggestion);
-        return suggestion;
-    }
-
-    /**
-     * 起草复核意见。
-     *
-     * <p><b>不读也不写缓存</b>：提示可以缓存（同一状态下的关注点是稳定的），
-     * 但意见不行 —— 复核人往往要点两三次、每次改两个字再看结果。
-     * 缓存会让"改了表述重新生成"永远拿到同一段话，体验上比没有这个功能更糟。
-     */
-    @Override
-    public ReviewComment draftComment(Long evidenceId, ReviewAction action) {
-        Prepared p = prepare(evidenceId);
-        ReviewComment comment = reviewAssistant.draftComment(p.context(), action);
-        log.info("起草复核意见: evidenceNo={}, action={}, source={}, degraded={}, 耗时={}ms",
-                p.evidence().getEvidenceNo(), action, comment.getSource(), comment.isDegraded(),
-                comment.getElapsedMs());
-        return comment;
-    }
-
-    /* ==================================================================
-     * 前置校验与取数
-     * ================================================================== */
-
-    /**
-     * 取数 + 校验，两个入口共用。
-     *
-     * <p>抽出来是因为 <b>suggest 和 draftComment 的准入条件必须完全一致</b>：
-     * 能看提示就能起草意见，不能看提示就不能起草。两份重复的校验代码迟早会分叉，
-     * 那时就会出现"某个角色能生成意见但看不到提示"这种没人解释得清的差异。
-     */
-    private Prepared prepare(Long evidenceId) {
         AuditEvidence evidence = evidenceMapper.selectById(evidenceId);
         if (evidence == null) {
             throw new BusinessException(ResultCode.DATA_NOT_FOUND, "证据不存在或已删除");
         }
 
-        // 只有处于复核流程中的证据才需要复核辅助。
+        // 只有处于复核流程中的证据才需要复核提示。
         // 草稿/已确认/已驳回 给提示没有意义，还会让用户误以为"系统在催他复核"
         int level = EvidenceReviewWorkflow.currentReviewLevel(evidence.getStatus());
         if (level == 0) {
             throw new BusinessException(ResultCode.EVIDENCE_STATUS_ILLEGAL,
                     "当前状态【" + Enums.EvidenceStatus.descOf(evidence.getStatus())
-                            + "】不在复核流程中，无需生成复核辅助内容");
+                            + "】不在复核流程中，无需生成复核提示");
         }
 
         // 权限：与真正执行复核用的是同一套判定，避免"能看提示但不能复核"的口径分裂
@@ -145,13 +90,26 @@ public class ReviewAssistServiceImpl implements ReviewAssistService {
                 .filter(f -> f.getAction() != null && f.getAction().startsWith("REJECT"))
                 .count();
 
-        return new Prepared(evidence, rejectCount, buildContext(evidence, flows, rejectCount));
-    }
+        String cacheKey = props.getCache().getAiReviewKey() + evidenceId
+                + ":" + evidence.getStatus()
+                + ":" + rejectCount
+                + ":" + evidence.getReliability();
 
-    /** 取数结果打包，避免每个入口都重复三个局部变量 */
-    private record Prepared(AuditEvidence evidence, int rejectCount, ReviewContext context) {
-    }
+        ReviewSuggestion cached = readCache(cacheKey);
+        if (cached != null) {
+            // 缓存里存的是原始结果，这里补打"命中缓存"标记，不写回（否则永远是 true）
+            cached.setCached(true);
+            return cached;
+        }
 
+        ReviewSuggestion suggestion = reviewAssistant.suggest(buildContext(evidence, flows, rejectCount));
+        log.info("生成复核提示: evidenceNo={}, source={}, degraded={}, hints={}, 耗时={}ms",
+                evidence.getEvidenceNo(), suggestion.getSource(), suggestion.isDegraded(),
+                suggestion.getHints().size(), suggestion.getElapsedMs());
+
+        writeCache(cacheKey, suggestion);
+        return suggestion;
+    }
 
     /* ==================================================================
      * 上下文组装

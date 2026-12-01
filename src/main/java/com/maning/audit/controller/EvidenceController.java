@@ -1,13 +1,9 @@
 package com.maning.audit.controller;
 
-import com.maning.audit.ai.ReviewAction;
-import com.maning.audit.ai.ReviewComment;
 import com.maning.audit.ai.ReviewSuggestion;
-import com.maning.audit.common.exception.BusinessException;
 import com.maning.audit.common.result.PageResult;
 import com.maning.audit.annotation.Log;
 import com.maning.audit.common.result.Result;
-import com.maning.audit.common.result.ResultCode;
 import com.maning.audit.dto.EvidenceQuery;
 import com.maning.audit.dto.EvidenceSaveDTO;
 import com.maning.audit.dto.ReviewDTO;
@@ -132,45 +128,6 @@ public class EvidenceController {
     public Result<ReviewSuggestion> reviewAssistant(@PathVariable Long id) {
         return Result.success(reviewAssistService.suggest(id));
     }
-
-    /**
-     * AI 起草复核意见。
-     *
-     * <p>和 {@code /review-assistant} 的区别：那个是"告诉我该看什么"，
-     * 这个是"替我把话写出来"。复核人点了通过/驳回之后调一次，拿到草稿填进意见框，
-     * 改两个字就能提交 —— 省掉的是手打一段公文的时间。
-     *
-     * <p><b>action 由前端传入，不由模型推断</b>：通过还是驳回是人已经定了的，
-     * AI 只负责顺着这个方向措辞。这是 AI 不越界的关键 ——
-     * 让它自己判断"该不该通过"，就等于把职业判断外包出去了。
-     *
-     * <p>为什么也加 @Log：这段文字会被贴进 evidence_flow 成为底稿的一部分，
-     * 事后必须能查到"这条意见是 AI 起草的还是人写的"。
-     */
-    @Log(module = "AI复核助手", value = "起草复核意见")
-    @Operation(summary = "AI 起草复核意见",
-            description = "根据证据事实与人已选定的动作（APPROVE/REJECT）生成一段复核意见草稿。"
-                    + "模型不可用时降级为模板拼接。草稿须由复核人核对后提交")
-    @GetMapping("/{id}/review-comment")
-    public Result<ReviewComment> reviewComment(@PathVariable Long id,
-                                               @RequestParam String action) {
-        return Result.success(reviewAssistService.draftComment(id, parseAction(action)));
-    }
-
-    /**
-     * 非法 action 转成业务异常。
-     *
-     * <p>不在全局异常处理器里统一接 IllegalArgumentException ——
-     * 那会把"代码写错了"和"用户传错参数"混成同一个 400，出问题时分不清是谁的锅。
-     */
-    private static ReviewAction parseAction(String action) {
-        try {
-            return ReviewAction.of(action);
-        } catch (IllegalArgumentException e) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, e.getMessage());
-        }
-    }
-
 
     @Log(module = "审计证据", value = "导出证据清单")
     @Operation(summary = "导出证据清单 Excel", description = "按当前查询条件导出，最多5000条")

@@ -1299,44 +1299,12 @@ EvidencePage.reviewThen = function (e, type) {
                     <span>${Fmt.esc(e.evidenceName)}<br>${tip}</span>
                 </div>
                 <div class="field mb-16">
-                    <div class="ai-draft-head">
-                        <label>复核意见${isReject ? '<span class="req">*</span>' : ''}</label>
-                        <button class="btn btn-sm" type="button" id="m-ai">AI 帮写</button>
-                    </div>
-                    <div class="ai-draft-note" id="m-ai-note">点「AI 帮写」按证据事实起草，提交前请核对</div>
+                    <label>复核意见${isReject ? '<span class="req">*</span>' : ''}</label>
                     <textarea id="m-cmt" placeholder="${isReject ? '请说明驳回理由，将推送给编制人' : '可选：说明复核依据与结论'}"></textarea>
                 </div>`,
             footer: `<button class="btn" data-dismiss>取消</button>
                      <button class="btn ${isReject ? 'btn-danger' : 'btn-primary'}" id="m-ok">确认${isReject ? '驳回' : '通过'}</button>`,
             onMount(el, close) {
-                /* AI 起草：动作由当前弹窗决定，AI 只填措辞，不做判断。
-                 * 已有内容时先确认 —— 复核人可能手打了半段，一键覆盖会让他白写。 */
-                el.querySelector('#m-ai').onclick = async (ev) => {
-                    const btn = ev.currentTarget;
-                    const note = el.querySelector('#m-ai-note');
-                    const ta = el.querySelector('#m-cmt');
-                    if (ta.value.trim() && !window.confirm('意见框已有内容，AI 起草会覆盖它。继续？')) {
-                        return;
-                    }
-                    btn.disabled = true;
-                    btn.textContent = '起草中…';
-                    note.textContent = '正在生成，首次调用约 2–5 秒';
-                    try {
-                        const r = await API.evidenceReviewComment(e.id, isReject ? 'REJECT' : 'APPROVE');
-                        ta.value = r.comment || '';
-                        const from = r.source === 'LLM'
-                            ? `大模型起草 · ${r.model || ''}` : '模板起草';
-                        note.textContent = `${from} · ${r.elapsedMs} ms`
-                            + (r.degraded ? ` · 模型不可用已降级（${r.degradeReason || ''}）` : '')
-                            + ' · 提交前请核对';
-                    } catch (err) {
-                        note.textContent = err.message || '起草失败';
-                    } finally {
-                        btn.disabled = false;
-                        btn.textContent = 'AI 帮写';
-                    }
-                };
-
                 el.querySelector('#m-ok').onclick = async () => {
                     const cmt = el.querySelector('#m-cmt').value.trim();
                     if (isReject && !cmt) return Toast.error('驳回必须填写复核意见');
