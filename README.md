@@ -490,6 +490,7 @@ audit-evidence-system/
 |---|---|
 | [`docs/从零启动-手把手.md`](docs/从零启动-手把手.md) | 第一次跑照着做：8 步，每步带「应该看到什么」和报错解法 |
 | [`docs/启动与排查手册.md`](docs/启动与排查手册.md) | 三个进程各自干什么、为什么必须按顺序起、两条启动路径、故障对照表 |
+| [`docs/部署到虚拟机-ubuntu.md`](docs/部署到虚拟机-ubuntu.md) | 搬到自己 Linux 虚拟机上跑：装 Docker、4G 内存的 OOM 处理、共享文件夹、开机自启 |
 | [`tools/README.md`](tools/README.md) | 7 个验证脚本：接口冒烟、压测、缓存击穿、前后端算法一致性比对 |
 | [`docs/screenshots/`](docs/screenshots) | 界面截图，README 引用的就是这些 |
 | [`schema.sql`](src/main/resources/db/schema.sql) | 11 张表的 DDL，带字段注释与索引说明 |
@@ -543,6 +544,10 @@ audit-evidence-system/
   真要上线，需要一批标注过的历史底稿做回归评估，否则改提示词就是在盲改
 - **提示词没有版本管理**：模型换了、prompt 改了，历史提示无法复现。
   审计场景应该把 prompt 版本号写进返回结果，目前只记录了模型名
+- **没有公网部署**：只在本地和 Linux 虚拟机里验证过容器化部署，没买服务器、没绑域名、没配 HTTPS。
+  代码本身是全容器可跑的（`docker compose up -d` 一条命令起三个服务），
+  但「能上线」和「已上线」是两回事，这里只做到前者。步骤见
+  [`docs/部署到虚拟机-ubuntu.md`](docs/部署到虚拟机-ubuntu.md)
 
 ### Roadmap
 

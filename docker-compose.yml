@@ -101,6 +101,12 @@ services:
       TZ: Asia/Shanghai
     ports:
       - "8090:8090"
+    # 内存上限不是微调，是防 OOM 的必需品。
+    # Dockerfile 里用 -XX:MaxRAMPercentage=75.0：容器不限内存时，
+    # JVM 读到的是宿主机总内存，4G 的虚拟机会把堆算成 3G，
+    # 再叠上 MySQL（约 400M）和系统，开机十分钟就被 OOM Killer 干掉。
+    # 限 1G 之后同一个百分比按 1G 算，堆约 750M，跑这个项目足够。
+    mem_limit: 1g
     networks:
       - audit-net
 

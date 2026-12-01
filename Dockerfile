@@ -18,6 +18,12 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 
 WORKDIR /build
 
+# 换成国内镜像源再下依赖。
+# 不换的话在国内构建基本跑不完：Maven Central 常年几十 KB/s，
+# 这一步能卡十几分钟然后超时。配置放在 .docker/maven-settings.xml，
+# 跟代码一起走，别人 clone 下来不用额外配置。
+COPY .docker/maven-settings.xml /root/.m2/settings.xml
+
 # 先只拷 pom.xml，把依赖层单独固化
 COPY pom.xml .
 RUN mvn -B dependency:go-offline -DskipTests
