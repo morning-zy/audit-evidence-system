@@ -7,7 +7,7 @@
 
 | 脚本 | 语言 | 用途 | 前置条件 |
 |---|---|---|---|
-| `SmokeTest.java` | Java 21 | 24 项接口冒烟测试，覆盖登录 → 项目 → 事项 → 证据 → 复核的完整业务闭环 | 应用已启动 |
+| `SmokeTest.java` | Java 21 | 接口冒烟：覆盖登录 → 项目 → 事项 → 证据 → 复核的完整闭环，30+ 项断言（含未带 token 越权、复核自己提交、删除已确认证据等反向用例） | 应用已启动 |
 | `UiCheck.java` | Java 21 | 检查静态资源可访问 + 各列表接口字段是否满足前端假设 | 应用已启动 |
 | `review_flow_test.py` | Python 3 | 三级复核流转的 12 个场景，含越权/越级的反向用例 | 应用已启动 |
 | `RelCheck.js` | Node.js | 前端可靠性算法与后端 `EvidenceReliabilityEvaluator` 的逐条比对 | 无 |

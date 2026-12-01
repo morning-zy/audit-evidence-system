@@ -15,9 +15,16 @@
 
 **316** 个单元测试 · **66.0%** 行覆盖 · **50** 个 REST 接口 · **8** 个业务页面
 
-[Docker 一键启动](#快速开始) · [系统设计](#系统架构) · [核心实现](#几个值得说的实现) · [踩坑记录](#踩坑记录) · [文档索引](#文档索引)
-
 </div>
+
+| 你有多少时间 | 从哪儿看起 |
+|---|---|
+| **30 秒** | 下面这张截图 → [功能一览](#功能一览)：8 个模块各做什么，一行一个 |
+| **3 分钟** | [系统架构](#系统架构) → [几个值得说的实现](#几个值得说的实现)：状态机 / 抽样 / 缓存 / AI 各一节，每节都附真实输出 |
+| **想跑起来** | [快速开始](#快速开始)：`docker compose up -d`，带演示数据，账号 `admin / 123456` |
+| **想看代码** | [项目结构](#项目结构) 标了每个包的职责；算法集中在 `common/util/`，纯函数、不依赖框架 |
+| **想核对数字** | [文档索引](#文档索引)：README 里每个性能数字对应哪个脚本 |
+| **想挑刺** | [踩坑记录](#踩坑记录) + [已知限制](#已知限制)，写的是做得不好的地方 |
 
 ![工作台](docs/screenshots/01-dashboard.png)
 
@@ -439,6 +446,28 @@ audit-evidence-system/
 ├── docker-compose.yml
 └── .github/workflows/ci.yml
 ```
+
+---
+
+## 文档索引
+
+| 文件 | 内容 |
+|---|---|
+| [`tools/README.md`](tools/README.md) | 7 个验证脚本：接口冒烟、压测、缓存击穿、前后端算法一致性比对 |
+| [`docs/screenshots/`](docs/screenshots) | 界面截图，README 引用的就是这些 |
+| [`schema.sql`](src/main/resources/db/schema.sql) | 11 张表的 DDL，带字段注释与索引说明 |
+| [`data.sql`](src/main/resources/db/data.sql) | 演示数据：项目 / 事项 / 证据 / 流转记录 |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI 三步：单元测试 + 覆盖率门槛 → 镜像构建 → 体积与非 root 断言 |
+
+**README 里的数字是怎么来的**（不是估的，都能自己跑一遍）：
+
+| 数字 | 出处 |
+|---|---|
+| 缓存 10.28 ms → 2.96 ms | [`tools/Benchmark.java`](tools/Benchmark.java)：50 并发跑 10 秒，取 P50/P95/P99 |
+| 击穿防护生效 | [`tools/CacheBreakdownTest.java`](tools/CacheBreakdownTest.java)：热点 key 过期瞬间并发打 |
+| 接口全链路可跑通 | [`tools/SmokeTest.java`](tools/SmokeTest.java)：登录 → 项目 → 事项 → 证据 → 复核 |
+| 316 个测试 / 66.0% 行覆盖 | `mvn verify`，明细报告在 `target/site/jacoco/index.html` |
+| 镜像 425 MB | `docker image inspect --format '{{.Size}}'`，CI 里有断言 |
 
 ---
 
