@@ -20,4 +20,15 @@
         ORDER BY create_time ASC, id ASC
     </select>
 
+    <!-- 跨级重复签字反查：该用户是否已在其它复核级别执行过复核（含通过与驳回）。
+         走 idx_evidence 索引按证据收敛后再过滤操作人与级别，证据的流转记录量很小 -->
+    <select id="countOtherLevelReview" resultType="int">
+        SELECT COUNT(1)
+        FROM evidence_flow
+        WHERE evidence_id = #{evidenceId}
+          AND operator_id = #{userId}
+          AND review_level IS NOT NULL
+          AND review_level &lt;&gt; #{currentLevel}
+    </select>
+
 </mapper>

@@ -7,6 +7,7 @@ import com.maning.audit.common.result.ResultCode;
 import com.maning.audit.config.AuditProperties;
 import com.maning.audit.dto.ProjectSaveDTO;
 import com.maning.audit.entity.AuditProject;
+import com.maning.audit.mapper.AuditEvidenceMapper;
 import com.maning.audit.mapper.AuditIssueMapper;
 import com.maning.audit.mapper.AuditProjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +53,8 @@ class ProjectServiceImplTest {
     @Mock
     private AuditIssueMapper issueMapper;
     @Mock
+    private AuditEvidenceMapper evidenceMapper;
+    @Mock
     private RedisTemplate<String, Object> redisTemplate;
 
     private ProjectServiceImpl projectService;
@@ -59,8 +62,10 @@ class ProjectServiceImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        projectService = new ProjectServiceImpl(projectMapper, issueMapper, redisTemplate, props);
+        projectService = new ProjectServiceImpl(projectMapper, issueMapper, evidenceMapper, redisTemplate, props);
         org.mockito.Mockito.lenient().when(redisTemplate.delete(anyString())).thenReturn(true);
+        // 归档会反查未完结证据数。lenient：非归档路径走不到这里也不会报多余打桩
+        org.mockito.Mockito.lenient().when(evidenceMapper.selectCount(any())).thenReturn(0L);
     }
 
     private AuditProject project(Integer status) {
@@ -172,6 +177,45 @@ class ProjectServiceImplTest {
             projectService.changeStatus(1L, Enums.ProjectStatus.IN_PROGRESS.getCode());
 
             verify(redisTemplate).delete("audit:stat:project:1");
+        }
+
+        /**
+         * 归档前必须确认项目下没有未完结的证据。
+         *
+         * <p>没有这条校验会出现"项目已归档、底稿还在待重点复核"的不一致 ——
+         * 审计上叫"归档后仍有未完结事项"。这是踩过才知道的坑：
+         * 归档入口和新增证据入口各自挡了一半，中间就漏了这条反向检查。
+         */
+        @Test
+        @DisplayName("待复核 -> 归档：项目下还有未完结证据 -> 3019，不落库")
+        void cannotArchiveWithUnfinishedEvidence() {
+            when(projectMapper.selectById(1L))
+                    .thenReturn(project(Enums.ProjectStatus.REVIEWING.getCode()));
+            when(evidenceMapper.selectCount(any())).thenReturn(3L);
+
+            assertThatThrownBy(() -> projectService.changeStatus(1L, Enums.ProjectStatus.ARCHIVED.getCode()))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("code",
+                            ResultCode.PROJECT_HAS_UNFINISHED_EVIDENCE.getCode())
+                    .hasMessageContaining("3")
+                    .hasMessageContaining("不能归档");
+
+            verify(projectMapper, never()).updateById(any(AuditProject.class));
+        }
+
+        @Test
+        @DisplayName("待复核 -> 归档：证据全部已确认，允许归档")
+        void canArchiveWhenAllEvidenceConfirmed() {
+            when(projectMapper.selectById(1L))
+                    .thenReturn(project(Enums.ProjectStatus.REVIEWING.getCode()));
+            when(evidenceMapper.selectCount(any())).thenReturn(0L);
+
+            projectService.changeStatus(1L, Enums.ProjectStatus.ARCHIVED.getCode());
+
+            ArgumentCaptor<AuditProject> captor = ArgumentCaptor.forClass(AuditProject.class);
+            verify(projectMapper).updateById(captor.capture());
+            assertThat(captor.getValue().getStatus())
+                    .isEqualTo(Enums.ProjectStatus.ARCHIVED.getCode());
         }
     }
 

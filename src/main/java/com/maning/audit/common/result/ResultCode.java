@@ -42,6 +42,7 @@ public enum ResultCode {
     PROJECT_HAS_ISSUE(3006, "项目下存在审计事项，不能删除"),
     ISSUE_HAS_EVIDENCE(3007, "事项下存在证据，不能删除"),
     EVIDENCE_REVIEW_LEVEL_DENIED(3008, "当前复核级别与您的岗位不匹配"),
+    PROJECT_HAS_UNFINISHED_EVIDENCE(3019, "项目下存在未完结证据，不能归档"),
 
     /* ---------- 审计抽样 ---------- */
     SAMPLING_PARAM_ILLEGAL(3009, "抽样参数不合法"),

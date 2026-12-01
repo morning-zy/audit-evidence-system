@@ -442,6 +442,10 @@ public class EvidenceServiceImpl implements EvidenceService {
         EvidenceReviewWorkflow.checkReviewPermission(
                 currentRole(), UserContext.getRoleDesc(), level);
         EvidenceReviewWorkflow.checkNotSelfReview(evidence.getSubmitBy(), UserContext.getUserId());
+        // 级别独立性：反查流转记录，同一人不得在该证据的多个级别重复签字
+        // （否则 ADMIN 代行任一级别又无次数限制，一个人能把三级全签完）
+        EvidenceReviewWorkflow.checkLevelIndependence(
+                flowMapper.countOtherLevelReview(id, UserContext.getUserId(), level) > 0, level);
 
         EvidenceReviewWorkflow.Transition t = EvidenceReviewWorkflow.approve(from);
 
@@ -489,6 +493,9 @@ public class EvidenceServiceImpl implements EvidenceService {
         EvidenceReviewWorkflow.checkReviewPermission(
                 currentRole(), UserContext.getRoleDesc(), level);
         EvidenceReviewWorkflow.checkNotSelfReview(evidence.getSubmitBy(), UserContext.getUserId());
+        // 级别独立性：驳回同样是复核行为，跨级签字一并拦截
+        EvidenceReviewWorkflow.checkLevelIndependence(
+                flowMapper.countOtherLevelReview(id, UserContext.getUserId(), level) > 0, level);
 
         // 驳回必须说明理由，否则编制人不知道改什么
         if (!StringUtils.hasText(comment)) {
@@ -584,10 +591,12 @@ public class EvidenceServiceImpl implements EvidenceService {
      * ① 先用 MAX 查出当前最大编号，+1 得到候选编号
      * ② 表上有 uk_evidence_no 唯一索引，如果两个请求同时算出同一个号，
      *    后提交的那个会抛 DuplicateKeyException
-     * ③ 捕获后重试，最多 3 次
+     * ③ 当前实现没有捕获重试——撞号会直接抛出去，由全局异常处理器兜底。
+     *    这是已知的简化：本项目写冲突概率低（证据创建是低频操作），
+     *    真要严格无重复应捕获后重试，或用 Redis 原子自增替代 MAX+1
      *
      * <p>这是一个"乐观尝试 + 唯一约束兜底"的经典模式，比加分布式锁轻量得多。
-     * 缺点是重试期间会有少量性能损耗，适用于"写冲突概率低"的场景。
+     * 适用前提正是"写冲突概率低"——冲突概率一高，500 就会变成常态而非兜底。
      */
     private String generateEvidenceNo(Long projectId) {
         String prefix = "EV" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy"));

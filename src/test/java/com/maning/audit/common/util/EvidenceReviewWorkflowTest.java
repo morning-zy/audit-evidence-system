@@ -540,7 +540,72 @@ class EvidenceReviewWorkflowTest {
     }
 
     /* ==================================================================
-     * 八、流转结果对象
+     * 八、级别独立性
+     * ================================================================== */
+
+    @Nested
+    @DisplayName("级别独立性 checkLevelIndependence")
+    class LevelIndependence {
+
+        /**
+         * 这条规则补的是三级复核的一个真实漏洞：
+         * checkNotSelfReview 只拦"批自己提交的"，而 ADMIN 代行任一级别又无次数限制，
+         * 一个人可以合法地把三级全签完 —— 交叉验证名存实亡。
+         * 修复方式：反查流转记录后把结果传进来，规则判断保持纯函数。
+         */
+        @Test
+        @DisplayName("已在其它级别签过字 -> 3005，消息说清是哪个级别被拒")
+        void reviewedOtherLevelDenied() {
+            assertThatThrownBy(() -> EvidenceReviewWorkflow.checkLevelIndependence(true, 2))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("code", ResultCode.EVIDENCE_NO_SELF_REVIEW.getCode())
+                    .hasMessageContaining("一般复核")          // 本次要执行的级别
+                    .hasMessageContaining("不同复核级别须由不同人员执行");
+        }
+
+        @Test
+        @DisplayName("三个级别的拒绝消息都能说出对应级别名")
+        void messageNamesCurrentLevel() {
+            Object[][] cases = {
+                    {1, "详细复核"},
+                    {2, "一般复核"},
+                    {3, "重点复核"},
+            };
+            for (Object[] c : cases) {
+                final int level = (int) c[0];
+                assertThatThrownBy(() -> EvidenceReviewWorkflow.checkLevelIndependence(true, level))
+                        .as("第 %d 级的拒绝消息", level)
+                        .isInstanceOf(BusinessException.class)
+                        .hasMessageContaining((String) c[1]);
+            }
+        }
+
+        @Test
+        @DisplayName("没有跨级签字记录 -> 放行")
+        void noOtherLevelRecordAllowed() {
+            assertThatCode(() -> EvidenceReviewWorkflow.checkLevelIndependence(false, 1))
+                    .doesNotThrowAnyException();
+        }
+
+        /**
+         * 与 checkNotSelfReview 的边界划分（面试可能追问）：
+         * checkNotSelfReview 拦"编制人自己批自己的"，checkLevelIndependence 拦
+         * "同一复核人跨级别重复签字"。两条独立成立 —— 一个人不能既是提交人
+         * 又是任何一级的复核人，也不能同时是两个级别的复核人。
+         * "同级别被驳回后重新提交允许再次复核"是刻意放行：约束的是
+         * "一人顶替多个岗位"，不是"不许复审同一岗位"。
+         */
+        @Test
+        @DisplayName("false 即使与编制人相同也放行（两条校验职责独立）")
+        void independentFromSelfReviewCheck() {
+            // submitBy == userId 的拦截是 checkNotSelfReview 的职责，这里只管跨级
+            assertThatCode(() -> EvidenceReviewWorkflow.checkLevelIndependence(false, 3))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    /* ==================================================================
+     * 九、流转结果对象
      * ================================================================== */
 
     @Nested

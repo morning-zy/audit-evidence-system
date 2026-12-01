@@ -192,7 +192,7 @@ public final class EvidenceReviewWorkflow {
     }
 
     /* ==================================================================
-     * 三、编制与复核分离
+     * 三、独立性校验（编制与复核分离 + 级别独立性）
      * ================================================================== */
 
     /**
@@ -208,6 +208,33 @@ public final class EvidenceReviewWorkflow {
         if (submitBy != null && Objects.equals(submitBy, currentUserId)) {
             throw new BusinessException(ResultCode.EVIDENCE_NO_SELF_REVIEW,
                     "不能复核自己提交的证据（编制与复核必须分离）");
+        }
+    }
+
+    /**
+     * 校验「级别独立性」：不同复核级别必须由不同的人员执行。
+     *
+     * <p>这是编制复核分离之外的另一条独立性要求：三级复核的价值在于
+     * 每一级的复核范围不同、形成交叉验证 —— 如果同一个人把三级都签了，
+     * 交叉验证就不存在了，三级复核退化成一个人签三次字。
+     *
+     * <p>这条规则最初漏了：checkNotSelfReview 只拦"批自己提交的"，
+     * 而 ADMIN 代行任一级别又没有次数限制，一个人可以合法地签完三级。
+     * 修复方式是反查流转记录（evidence_flow）：同一用户已在该证据的
+     * 其它级别签过字（通过与驳回都算），再签就直接拒。
+     *
+     * <p>保持纯函数：数据库反查的结果以 boolean 传入，规则判断不碰 Mapper，
+     * 依然可以用单测穷举。注意"同级别被驳回后重新提交，允许同一岗位再次复核"
+     * —— 独立性约束针对的是"一个人顶替多个岗位"，不是"不许复审同一岗位"。
+     *
+     * @param reviewedOtherLevel 该用户是否已在该证据的其它复核级别签过字（由流转记录反查得出）
+     * @param currentLevel       本次要执行的复核级别（1/2/3），用于生成可读的错误提示
+     */
+    public static void checkLevelIndependence(boolean reviewedOtherLevel, int currentLevel) {
+        if (reviewedOtherLevel) {
+            throw new BusinessException(ResultCode.EVIDENCE_NO_SELF_REVIEW,
+                    String.format("您已在该证据的其它复核级别签过字，不能再执行【%s】——不同复核级别须由不同人员执行",
+                            ReviewLevel.descOf(currentLevel)));
         }
     }
 

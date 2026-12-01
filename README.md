@@ -13,7 +13,7 @@
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**267** 个单元测试 · **64.2%** 行覆盖 · **48** 个 REST 接口 · **8** 个业务页面
+**276** 个单元测试 · **64.5%** 行覆盖 · **48** 个 REST 接口 · **8** 个业务页面
 
 [Docker 一键启动](#快速开始) · [系统设计](#系统架构) · [核心实现](#几个值得说的实现) · [踩坑记录](#踩坑记录) · [文档索引](#文档索引)
 
@@ -262,7 +262,7 @@ P(X ≤ k | n, TDR) ≤ 风险水平   →  求最小 n
 | 问题 | 触发条件 | 处理 |
 |---|---|---|
 | **穿透** | 查询不存在的 ID，每次都打到库 | 空值也缓存，TTL 缩短到 60 秒 |
-| **击穿** | 热点 key 过期瞬间并发涌入 | 逻辑过期 + 互斥重建（分布式锁） |
+| **击穿** | 热点 key 过期瞬间并发涌入 | 互斥重建：setIfAbsent 抢分布式锁 + 抢到后双重检查，抢锁重试耗尽降级为直查库 |
 | **雪崩** | 大批 key 同时过期 | TTL 加随机抖动，过期时间打散 |
 
 写操作**主动删除**缓存而不是更新 —— 更新缓存在并发下会写入旧值，删除是幂等的，下次读自然回填。
@@ -282,26 +282,26 @@ P(X ≤ k | n, TDR) ≤ 风险水平   →  求最小 n
 ### 测试
 
 ```bash
-mvn test         # 267 个单元测试，约 6 秒
+mvn test         # 276 个单元测试，约 6 秒
 mvn verify       # 额外跑覆盖率门槛检查，不达标构建失败
 ```
 
 | 测试类 | 用例数 | 覆盖对象 |
 |---|---|---|
 | `SamplingCalculatorTest` | 38 | 准则 1314 号抽样算法（100% 行） |
-| `EvidenceReviewWorkflowTest` | 37 | 三级复核状态机（100% 行） |
-| `EvidenceServiceImplTest` | 35 | 证据业务与权限 |
+| `EvidenceReviewWorkflowTest` | 41 | 三级复核状态机（100% 行） |
+| `EvidenceServiceImplTest` | 38 | 证据业务与权限 |
 | `VariableSamplingCalculatorTest` | 32 | 三种估计 + t 分布（与 t 表逐项对照） |
 | `EvidenceReliabilityEvaluatorTest` | 25 | 准则 1301 号可靠性算法（100% 行） |
 | `EnumsConsistencyTest` | 22 | 枚举契约（码唯一、映射互逆） |
-| `ProjectServiceImplTest` | 18 | 项目状态流转 |
+| `ProjectServiceImplTest` | 20 | 项目状态流转 |
 | `AuthServiceImplTest` / `VariableSamplingServiceImplTest` | 14 / 14 | 认证 / 试点扩样 |
 | `SamplingServiceImplTest` | 14 | 三种抽样路径的结论口径 |
 | `StatServiceCacheTest` | 11 | 缓存穿透 / 击穿 / 雪崩 |
 | `JwtUtilTest` | 7 | 签发、解析、防篡改 |
-| **合计** | **267** | |
+| **合计** | **276** | |
 
-**JaCoCo 门槛**：行 ≥ 50%、分支 ≥ 45%，当前 **64.2% / 58.6%**。实体、DTO、Mapper 接口、启动类已从统计中排除 —— 把 getter/setter 算进覆盖率是自欺欺人。
+**JaCoCo 门槛**：行 ≥ 50%、分支 ≥ 45%，当前 **64.5% / 59.1%**。实体、DTO、Mapper 接口、启动类已从统计中排除 —— 把 getter/setter 算进覆盖率是自欺欺人。
 
 测试全部是 Mockito 纯单元测试，**不依赖数据库和 Redis**，所以 CI 里 6 秒跑完，不需要起中间件。
 
@@ -347,7 +347,7 @@ audit-evidence-system/
 │   ├── application.yml    # 公共配置
 │   ├── application-dev.yml    # 本地：127.0.0.1:3307 / 6380
 │   └── application-docker.yml # 容器：compose 服务名寻址
-├── src/test/java/         # 12 个测试类，267 个用例
+├── src/test/java/         # 12 个测试类，276 个用例
 ├── docs/screenshots/      # 界面截图
 ├── tools/                 # 压测 / 冒烟 / 一致性校验脚本（不参与构建）
 ├── Dockerfile

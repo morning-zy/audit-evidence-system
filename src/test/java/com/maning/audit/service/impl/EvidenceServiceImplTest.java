@@ -273,6 +273,43 @@ class EvidenceServiceImplTest {
          * 所以是否被拦，完全取决于 checkNotSelfReview 有没有被调用 ——
          * 这正是这条测试要验证的东西。
          */
+        /**
+         * 级别独立性：同一人已在该证据的其它级别签过字（反查流转记录），
+         * 再签当前级别直接拒 —— 这条堵住了"ADMIN 代行任一级别又无次数限制，
+         * 一个人把三级全签完"的漏洞。
+         */
+        @Test
+        @DisplayName("已在一级签过字的人批二级 -> 3005，不产生任何写操作")
+        void crossLevelSignatureDenied() {
+            loginAs(8L, "周部门", Enums.Role.MANAGER);
+            when(evidenceMapper.selectByIdForUpdate(1L))
+                    .thenReturn(evidence(Enums.EvidenceStatus.PENDING_GENERAL.getCode(), 3L));
+            // 反查命中：该用户在一级已签过
+            when(flowMapper.countOtherLevelReview(1L, 8L, 2)).thenReturn(1);
+
+            assertThatThrownBy(() -> evidenceService.approve(1L, "同意"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("code", ResultCode.EVIDENCE_NO_SELF_REVIEW.getCode())
+                    .hasMessageContaining("不同复核级别须由不同人员执行");
+
+            verify(evidenceMapper, never()).updateById(any(AuditEvidence.class));
+            verify(flowMapper, never()).insert(any(EvidenceFlow.class));
+        }
+
+        @Test
+        @DisplayName("无跨级签字记录时反查放行，正常推进")
+        void noCrossLevelSignaturePasses() {
+            loginAs(7L, "陈项目", Enums.Role.LEADER);
+            when(evidenceMapper.selectByIdForUpdate(1L))
+                    .thenReturn(evidence(Enums.EvidenceStatus.PENDING_REVIEW.getCode(), 3L));
+            // Mockito 对 int 返回值默认 0，这里显式声明意图
+            when(flowMapper.countOtherLevelReview(1L, 7L, 1)).thenReturn(0);
+
+            evidenceService.approve(1L, "询证函核对一致");
+
+            verify(flowMapper).countOtherLevelReview(1L, 7L, 1);
+        }
+
         @Test
         @DisplayName("自己提交自己批 -> 3005（即使角色有权限）")
         void selfReviewDeniedEvenWithPermission() {
@@ -371,6 +408,27 @@ class EvidenceServiceImplTest {
             verify(flowMapper).insert(flow.capture());
             assertThat(flow.getValue().getAction()).isEqualTo("REJECT_L1");
             assertThat(flow.getValue().getReviewLevel()).isEqualTo(1);
+        }
+
+        /**
+         * 驳回同样是复核行为 —— 签过一级的人在二级驳回也要拦。
+         * 否则"我先驳回一次留下签字，再换个级别继续操作"就能绕过独立性约束。
+         */
+        @Test
+        @DisplayName("已在一级签过字的人驳二级 -> 3005，不写库")
+        void crossLevelSignatureRejectDenied() {
+            // 用有二级复核权的部门经理，让权限校验先通过，才能测到跨级签字拦截
+            loginAs(8L, "周部门", Enums.Role.MANAGER);
+            when(evidenceMapper.selectByIdForUpdate(1L))
+                    .thenReturn(evidence(Enums.EvidenceStatus.PENDING_GENERAL.getCode(), 3L));
+            when(flowMapper.countOtherLevelReview(1L, 8L, 2)).thenReturn(1);
+
+            assertThatThrownBy(() -> evidenceService.reject(1L, "退回重做"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("code", ResultCode.EVIDENCE_NO_SELF_REVIEW.getCode());
+
+            verify(evidenceMapper, never()).updateById(any(AuditEvidence.class));
+            verify(flowMapper, never()).insert(any(EvidenceFlow.class));
         }
 
         /**

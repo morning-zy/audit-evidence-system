@@ -11,8 +11,10 @@ import com.maning.audit.common.result.ResultCode;
 import com.maning.audit.config.AuditProperties;
 import com.maning.audit.dto.ProjectQuery;
 import com.maning.audit.dto.ProjectSaveDTO;
+import com.maning.audit.entity.AuditEvidence;
 import com.maning.audit.entity.AuditIssue;
 import com.maning.audit.entity.AuditProject;
+import com.maning.audit.mapper.AuditEvidenceMapper;
 import com.maning.audit.mapper.AuditIssueMapper;
 import com.maning.audit.mapper.AuditProjectMapper;
 import com.maning.audit.service.ProjectService;
@@ -38,6 +40,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     private final AuditProjectMapper projectMapper;
     private final AuditIssueMapper issueMapper;
+    private final AuditEvidenceMapper evidenceMapper;
     private final RedisTemplate<String, Object> redisTemplate;
     private final AuditProperties props;
 
@@ -186,6 +189,22 @@ public class ProjectServiceImpl implements ProjectService {
             throw new BusinessException(ResultCode.DATA_STATE_ERROR,
                     "不允许从【" + Enums.ProjectStatus.descOf(current)
                             + "】变更为【" + Enums.ProjectStatus.descOf(target) + "】");
+        }
+
+        // 归档前反向校验：项目下不能还有审到一半的证据。
+        // 没有这条，会出现"项目已归档、底稿还在待重点复核"的不一致 ——
+        // 审计上叫"归档后仍有未完结事项"。新增证据的入口已经挡了已归档项目，
+        // 这里补上归档那一刻的反向检查，闭环才算完整。
+        // 未完结 = 状态不是已确认（草稿/待复核/已驳回都算，已驳回的还要改完重走流程）
+        if (Enums.ProjectStatus.REVIEWING.getCode().equals(current)
+                && Enums.ProjectStatus.ARCHIVED.getCode().equals(target)) {
+            Long unfinished = evidenceMapper.selectCount(Wrappers.<AuditEvidence>lambdaQuery()
+                    .eq(AuditEvidence::getProjectId, id)
+                    .ne(AuditEvidence::getStatus, Enums.EvidenceStatus.CONFIRMED.getCode()));
+            if (unfinished != null && unfinished > 0) {
+                throw new BusinessException(ResultCode.PROJECT_HAS_UNFINISHED_EVIDENCE,
+                        "项目下还有 " + unfinished + " 条未完结证据（未到已确认状态），不能归档");
+            }
         }
 
         AuditProject update = new AuditProject();
