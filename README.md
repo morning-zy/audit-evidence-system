@@ -467,7 +467,7 @@ audit-evidence-system/
 │   ├── mapper/            # MyBatis-Plus Mapper
 │   └── service/           # 接口与实现
 ├── src/main/resources/
-│   ├── db/                # schema.sql + data.sql（演示数据）
+│   ├── db/                # schema.sql + data.sql + upgrade-*.sql（老库增量补丁）
 │   ├── static/ui/         # 原生前端（index.html + css + 4 个 js）
 │   ├── application.yml    # 公共配置
 │   ├── application-dev.yml    # 本地：127.0.0.1:3307 / 6380
@@ -490,7 +490,8 @@ audit-evidence-system/
 | [`tools/README.md`](tools/README.md) | 7 个验证脚本：接口冒烟、压测、缓存击穿、前后端算法一致性比对 |
 | [`docs/screenshots/`](docs/screenshots) | 界面截图，README 引用的就是这些 |
 | [`schema.sql`](src/main/resources/db/schema.sql) | 11 张表的 DDL，带字段注释与索引说明 |
-| [`data.sql`](src/main/resources/db/data.sql) | 演示数据：项目 / 事项 / 证据 / 流转记录 |
+| [`data.sql`](src/main/resources/db/data.sql) | 演示数据：用户 / 项目 / 事项 / 证据 / 流转记录 / 两类抽样计划（含样本明细） |
+| [`upgrade-2026-12-01-demo-data.sql`](src/main/resources/db/upgrade-2026-12-01-demo-data.sql) | 增量补丁：给「已经建好表」的老库补演示数据，幂等，不用删卷重建 |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI 三步：单元测试 + 覆盖率门槛 → 镜像构建 → 体积与非 root 断言 |
 
 **README 里的数字是怎么来的**（不是估的，都能自己跑一遍）：
