@@ -76,9 +76,23 @@ audit:
     # 项目统计缓存前缀与过期秒数
     project-stat-key: "audit:stat:project:"
     project-stat-ttl: 300
+    # AI 复核提示缓存：同一证据同一状态 10 分钟内不重复调用模型（省钱，也保证短时间结果稳定）
+    ai-review-key: "audit:ai:review:"
+    ai-review-ttl: 600
   file:
     # 本地存储路径，生产应换 OSS/MinIO
     upload-dir: ${user.home}/audit-upload
+  ai:
+    # 默认关闭：关闭时使用本地规则引擎（零依赖、可复现），业务功能完整可用。
+    # 开启需同时提供 api-key，否则启动日志警告并降级为规则引擎。
+    # 兼容任何 OpenAI 协议服务：DeepSeek / 通义 / Kimi / 本地 Ollama 均可。
+    enabled: ${AUDIT_AI_ENABLED:false}
+    base-url: ${AUDIT_AI_BASE_URL:https://api.deepseek.com/v1}
+    api-key: ${AUDIT_AI_API_KEY:}
+    model: ${AUDIT_AI_MODEL:deepseek-chat}
+    connect-timeout-seconds: 3
+    read-timeout-seconds: 20
+    max-hints: 5
 
 logging:
   level:

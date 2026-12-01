@@ -1,0 +1,292 @@
+package com.maning.audit.ai;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.maning.audit.config.AuditProperties;
+import lombok.extern.slf4j.Slf4j;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 大模型复核助手 —— OpenAI 兼容协议，失败自动降级到规则引擎
+ *
+ * <h2>为什么手写 HTTP 客户端而不用 Spring AI</h2>
+ *
+ * <p>这里只需要一个 POST /chat/completions，Spring AI 会引入一整套抽象
+ * （ChatModel / Advisor / VectorStore…）和额外的版本耦合风险。
+ * 审计系统的依赖越少越容易被审，能用 20 行 HttpClient 解决的问题不值得加一个框架。
+ * 代价是要自己做超时、重试和解析 —— 这三件事下面都写清楚了。
+ *
+ * <h2>提示词的三个约束（这是"AI 不越界"的关键）</h2>
+ *
+ * <ol>
+ *   <li><b>只依据给定事实</b>：明确禁止推断未提供的信息，
+ *       否则模型会"补全"一个不存在的函证回函</li>
+ *   <li><b>只给提示，不给结论</b>：禁止输出"建议通过/驳回"，
+ *       职业判断是注册会计师的法定责任，不能交给模型</li>
+ *   <li><b>必须给依据</b>：每条提示要标注准则条款；模型编条款时由复核人核对，
+ *       这也是为什么降级路径必须存在 —— 条款出处错了，比没有提示更危险</li>
+ * </ol>
+ *
+ * <h2>失败处理的取舍</h2>
+ *
+ * <p>超时、非 200、JSON 不合规、返回空列表 —— 一律降级到 {@link RuleBasedReviewAssistant}，
+ * 并在结果里标 {@code degraded=true} + 原因。绝不向上抛异常：
+ * 复核人点"AI 提示"只是想看线索，模型不可用不应该让他连复核页都打不开。
+ */
+@Slf4j
+public class LlmReviewAssistant implements ReviewAssistant {
+
+    /** 合法的提示级别，模型输出其它值一律丢弃 */
+    private static final Set<String> LEVELS = Set.of("HIGH", "MEDIUM", "INFO");
+
+    private static final String SYSTEM_PROMPT = """
+            你是一名中国注册会计师（CPA）审计复核助手，服务于会计师事务所的三级复核流程。
+            你的任务是：依据给定的证据事实，列出复核人在本级应当关注的要点，帮助复核人做职业判断。
+
+            必须遵守的规则：
+            1. 只能依据用户消息中提供的事实，禁止推断、补充或假设任何未提供的信息。
+            2. 禁止给出"通过""驳回""可以确认"等结论性意见，只输出关注点与建议动作。
+            3. 每条提示必须给出依据，优先引用《中国注册会计师审计准则》条款（如"准则 1301 号 第三条（五）"）；无明确条款时写"审计实务"。
+            4. 最多输出 5 条，按重要性从高到低排列；没有值得提示的内容时返回空数组。
+            5. 只输出 JSON，不要输出 Markdown 代码块、解释或前后缀。
+
+            输出格式：
+            {"hints":[{"level":"HIGH|MEDIUM|INFO","title":"一句话结论","detail":"为什么提示，涉及什么风险，建议怎么做","basis":"准则依据"}]}
+            """;
+
+    private final AuditProperties.Ai config;
+    private final RuleBasedReviewAssistant fallback;
+    private final ObjectMapper objectMapper;
+    private final HttpClient httpClient;
+
+    public LlmReviewAssistant(AuditProperties.Ai config,
+                              RuleBasedReviewAssistant fallback,
+                              ObjectMapper objectMapper) {
+        this.config = config;
+        this.fallback = fallback;
+        this.objectMapper = objectMapper;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(Math.max(1, config.getConnectTimeoutSeconds())))
+                .build();
+    }
+
+    @Override
+    public String source() {
+        return "LLM";
+    }
+
+    @Override
+    public ReviewSuggestion suggest(ReviewContext ctx) {
+        long start = System.currentTimeMillis();
+        try {
+            String content = callModel(buildUserPrompt(ctx));
+            List<ReviewHint> hints = parseHints(content);
+            if (hints.isEmpty()) {
+                // 模型返回空列表是合法输出，但对复核人没有价值；
+                // 用规则结果兜底更实用，同时如实标注是规则生成的
+                return degrade(ctx, start, "模型未返回关注点");
+            }
+            return ReviewSuggestion.ofLlm(hints, config.getModel(),
+                    System.currentTimeMillis() - start);
+        } catch (ModelTimeoutException e) {
+            log.warn("AI 复核提示调用超时，降级为规则引擎: evidenceId={}", ctx.getEvidenceId());
+            return degrade(ctx, start, "模型调用超时");
+        } catch (Exception e) {
+            log.warn("AI 复核提示调用失败，降级为规则引擎: evidenceId={}, err={}",
+                    ctx.getEvidenceId(), e.toString());
+            return degrade(ctx, start, "模型调用失败");
+        }
+    }
+
+    /** 降级：返回规则结果，但保留"这是降级"的事实 */
+    private ReviewSuggestion degrade(ReviewContext ctx, long start, String reason) {
+        ReviewSuggestion s = fallback.suggest(ctx);
+        s.setDegraded(true);
+        s.setDegradeReason(reason);
+        s.setElapsedMs(System.currentTimeMillis() - start);
+        return s;
+    }
+
+    /* ==================================================================
+     * 一、调用
+     * ================================================================== */
+
+    private String callModel(String userPrompt) throws Exception {
+        Map<String, Object> body = Map.of(
+                "model", config.getModel(),
+                "temperature", 0.2,   // 审计场景要稳定复现，温度压到最低
+                "max_tokens", 900,
+                "messages", List.of(
+                        Map.of("role", "system", "content", SYSTEM_PROMPT),
+                        Map.of("role", "user", "content", userPrompt)
+                )
+        );
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(trimTrailingSlash(config.getBaseUrl()) + "/chat/completions"))
+                .timeout(Duration.ofSeconds(Math.max(1, config.getReadTimeoutSeconds())))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + config.getApiKey())
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        objectMapper.writeValueAsString(body), StandardCharsets.UTF_8))
+                .build();
+
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (java.net.http.HttpTimeoutException e) {
+            throw new ModelTimeoutException();
+        }
+
+        if (response.statusCode() != 200) {
+            // 不把响应体写进日志：可能包含 key 的回显或计费信息
+            throw new IllegalStateException("HTTP " + response.statusCode());
+        }
+
+        JsonNode root = objectMapper.readTree(response.body());
+        JsonNode content = root.path("choices").path(0).path("message").path("content");
+        if (content.isMissingNode() || content.asText().isBlank()) {
+            throw new IllegalStateException("响应缺少 content");
+        }
+        return content.asText();
+    }
+
+    /* ==================================================================
+     * 二、解析
+     * ================================================================== */
+
+    /**
+     * 解析模型输出。
+     *
+     * <p>三道清洗，都是实战踩出来的：
+     * ① 去掉 Markdown 代码块 —— 即使提示词说了"只输出 JSON"，
+     *    多数模型仍习惯性加 ```json 包裹
+     * ② 截取第一个 { 到最后一个 } —— 模型偶尔会加一句"以下是结果："
+     * ③ 逐条校验 level 白名单、title 非空，不合规的丢弃而不是整批失败
+     */
+    private List<ReviewHint> parseHints(String raw) throws Exception {
+        String json = stripFence(raw);
+        int l = json.indexOf('{');
+        int r = json.lastIndexOf('}');
+        if (l < 0 || r <= l) {
+            throw new IllegalStateException("响应不是 JSON");
+        }
+        JsonNode arr = objectMapper.readTree(json.substring(l, r + 1)).path("hints");
+        List<ReviewHint> hints = new ArrayList<>();
+        if (arr.isArray()) {
+            for (JsonNode n : arr) {
+                String level = n.path("level").asText("INFO").toUpperCase();
+                String title = n.path("title").asText("").trim();
+                if (title.isEmpty() || !LEVELS.contains(level)) {
+                    continue;
+                }
+                hints.add(new ReviewHint(level, title,
+                        n.path("detail").asText("").trim(),
+                        n.path("basis").asText("审计实务").trim()));
+                if (hints.size() >= Math.max(1, config.getMaxHints())) {
+                    break;
+                }
+            }
+        }
+        return hints;
+    }
+
+    private static String stripFence(String s) {
+        String t = s.trim();
+        if (t.startsWith("```")) {
+            int firstNewline = t.indexOf('\n');
+            if (firstNewline > 0) {
+                t = t.substring(firstNewline + 1);
+            }
+            int fenceEnd = t.lastIndexOf("```");
+            if (fenceEnd >= 0) {
+                t = t.substring(0, fenceEnd);
+            }
+        }
+        return t.trim();
+    }
+
+    /* ==================================================================
+     * 三、提示词
+     * ================================================================== */
+
+    /**
+     * 把事实快照拼成用户消息。
+     *
+     * <p>用"字段: 值"的清单而不是 JSON：模型对自然语言清单的遵循度更高，
+     * 且 token 更省。缺失字段写"未提供"，明确提示模型不要脑补。
+     */
+    String buildUserPrompt(ReviewContext c) {
+        StringBuilder sb = new StringBuilder("请针对以下证据给出复核关注点。\n\n");
+        sb.append("【证据】\n");
+        sb.append("编号: ").append(nz(c.getEvidenceNo())).append('\n');
+        sb.append("名称: ").append(nz(c.getEvidenceName())).append('\n');
+        sb.append("类型: ").append(nz(c.getEvidenceTypeName())).append('\n');
+        // 编制人自己写的来源说明：往往是"向某某银行函证"这类关键信息，
+        // 比结构化字段更能说明取证过程，必须带给模型
+        sb.append("来源说明: ").append(nz(c.getSource())).append('\n');
+        sb.append("是否已上传附件: ").append(c.isHasAttachment() ? "是" : "否").append('\n');
+        sb.append("编制人备注: ").append(nz(c.getRemark())).append("\n\n");
+
+        sb.append("【可靠性五维度（准则 1301 号 第三条）】\n");
+        sb.append("来源: ").append(nz(c.getSourceTypeName())).append('\n');
+        sb.append("获取方式: ").append(nz(c.getAcquireMethodName())).append('\n');
+        sb.append("存在形式: ").append(nz(c.getFormTypeName())).append('\n');
+        sb.append("原件性: ").append(nz(c.getOriginalityName())).append('\n');
+        sb.append("内部控制: ").append(c.getControlEffective() == null ? "未评价"
+                : (c.getControlEffective() ? "有效" : "薄弱")).append('\n');
+        sb.append("系统评定可靠性: ").append(nz(c.getReliabilityGrade()))
+                .append(" 级；依据: ").append(nz(c.getReliabilityBasis())).append("\n\n");
+
+        sb.append("【业务背景】\n");
+        sb.append("所属事项: ").append(nz(c.getIssueTitle())).append('\n');
+        sb.append("事项风险点: ").append(nz(c.getRiskPoint())).append('\n');
+        sb.append("项目风险等级: ").append(riskDesc(c.getProjectRiskLevel())).append("\n\n");
+
+        sb.append("【流程状态】\n");
+        sb.append("当前复核级别: ").append(c.getCurrentLevel() == null || c.getCurrentLevel() == 0
+                ? "不在复核中" : ("第 " + c.getCurrentLevel() + " 级 " + nz(c.getCurrentLevelName()))).append('\n');
+        sb.append("历史驳回次数: ").append(c.getRejectCount()).append('\n');
+        List<String> comments = c.getRecentComments();
+        if (comments != null && !comments.isEmpty()) {
+            sb.append("最近复核意见:\n");
+            for (String cm : comments) {
+                sb.append("- ").append(nz(cm)).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String riskDesc(Integer level) {
+        if (level == null) {
+            return "未设置";
+        }
+        return switch (level) {
+            case 3 -> "高";
+            case 2 -> "中";
+            default -> "低";
+        };
+    }
+
+    private static String nz(String s) {
+        return s == null || s.isBlank() ? "未提供" : s;
+    }
+
+    private static String trimTrailingSlash(String url) {
+        return url != null && url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+
+    /** 内部异常：区分超时与其他失败，日志里能看出是"网慢"还是"配错了" */
+    private static final class ModelTimeoutException extends Exception {
+    }
+}

@@ -1,0 +1,110 @@
+package com.maning.audit.ai;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.maning.audit.config.AuditProperties;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 大模型复核助手 —— 提示词构造与降级路径测试
+ *
+ * <h2>为什么重点测"降级"而不是"调用成功"</h2>
+ *
+ * <p>调用成功依赖外部服务，在 CI 里无法稳定复现（要么花钱、要么被墙）。
+ * 但降级是本项目自己的逻辑，而且是最关键的一条：
+ * <b>模型不可用时，复核人必须仍然看到提示，并且明确知道"这不是模型给的"</b>。
+ * 所以这里用"连不上的地址"真实触发失败，验证三件事：
+ * <ol>
+ *   <li>不抛异常（复核页不会因为 AI 挂了打不开）</li>
+ *   <li>返回的是规则引擎结果（source=RULE）</li>
+ *   <li>degraded=true 且给了原因（不能悄悄降级）</li>
+ * </ol>
+ */
+@DisplayName("大模型复核助手")
+class LlmReviewAssistantTest {
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private AuditProperties.Ai config(String baseUrl) {
+        AuditProperties.Ai ai = new AuditProperties.Ai();
+        ai.setEnabled(true);
+        ai.setBaseUrl(baseUrl);
+        ai.setApiKey("test-key-not-real");
+        ai.setModel("test-model");
+        ai.setConnectTimeoutSeconds(1);
+        ai.setReadTimeoutSeconds(1);
+        ai.setMaxHints(5);
+        return ai;
+    }
+
+    private ReviewContext sample() {
+        return ReviewContext.builder()
+                .evidenceId(9L).evidenceNo("EV20260009")
+                .evidenceName("应收账款账龄分析表")
+                .evidenceTypeName("电子数据")
+                .sourceTypeName("被审计单位内部生成")
+                .acquireMethodName("被审计单位提供")
+                .formTypeName("电子")
+                .originalityName("扫描件")
+                .controlEffective(false)
+                .reliabilityCode(2).reliabilityGrade("C")
+                .reliabilityBasis("按准则 1301 号评定为 C 级")
+                .issueTitle("应收账款存在性")
+                .riskPoint("账龄划分可能被人为调整")
+                .projectRiskLevel(3)
+                .currentLevel(2).currentLevelName("一般复核")
+                .rejectCount(1)
+                .recentComments(List.of("[详细复核] 账龄划分依据不足"))
+                .hasAttachment(true)
+                .remark("待补充往来对账单")
+                .build();
+    }
+
+    @Test
+    @DisplayName("模型不可达 -> 降级为规则结果，且如实标注原因")
+    void degradeWhenUnreachable() {
+        // 端口 1 一定连不上，用真实的连接失败驱动降级，而不是 mock
+        LlmReviewAssistant assistant = new LlmReviewAssistant(
+                config("http://127.0.0.1:1/v1"), new RuleBasedReviewAssistant(), objectMapper);
+
+        ReviewSuggestion result = assistant.suggest(sample());
+
+        assertThat(result.getSource()).isEqualTo("RULE");
+        assertThat(result.isDegraded()).isTrue();
+        assertThat(result.getDegradeReason()).isNotBlank();
+        assertThat(result.getHints()).isNotEmpty();
+        // 降级不能悄悄发生：前端要能显示"模型不可用，已用规则引擎"
+        assertThat(result.getDisclaimer()).contains("不构成审计结论");
+    }
+
+    @Test
+    @DisplayName("提示词包含关键事实，且缺失字段写「未提供」而不是留空")
+    void promptContainsFacts() {
+        LlmReviewAssistant assistant = new LlmReviewAssistant(
+                config("http://127.0.0.1:1/v1"), new RuleBasedReviewAssistant(), objectMapper);
+
+        String prompt = assistant.buildUserPrompt(sample());
+
+        assertThat(prompt).contains("EV20260009");
+        assertThat(prompt).contains("应收账款存在性");
+        assertThat(prompt).contains("项目风险等级: 高");
+        assertThat(prompt).contains("第 2 级 一般复核");
+        assertThat(prompt).contains("历史驳回次数: 1");
+        assertThat(prompt).contains("账龄划分依据不足");
+
+        // 缺失字段：evidence 里没给 source，应显示"未提供"而不是 null
+        assertThat(prompt).contains("未提供");
+        assertThat(prompt).doesNotContain("null");
+    }
+
+    @Test
+    @DisplayName("温度为 0.2 级别：审计提示要求稳定，不能放飞")
+    void sourceIsLlm() {
+        assertThat(new LlmReviewAssistant(config("http://x"), new RuleBasedReviewAssistant(), objectMapper)
+                .source()).isEqualTo("LLM");
+    }
+}

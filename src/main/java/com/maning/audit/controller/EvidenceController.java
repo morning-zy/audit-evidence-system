@@ -1,5 +1,6 @@
 package com.maning.audit.controller;
 
+import com.maning.audit.ai.ReviewSuggestion;
 import com.maning.audit.common.result.PageResult;
 import com.maning.audit.annotation.Log;
 import com.maning.audit.common.result.Result;
@@ -7,6 +8,7 @@ import com.maning.audit.dto.EvidenceQuery;
 import com.maning.audit.dto.EvidenceSaveDTO;
 import com.maning.audit.dto.ReviewDTO;
 import com.maning.audit.service.EvidenceService;
+import com.maning.audit.service.ReviewAssistService;
 import com.maning.audit.vo.EvidenceVO;
 import com.maning.audit.vo.FlowVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,6 +35,7 @@ import java.util.List;
 public class EvidenceController {
 
     private final EvidenceService evidenceService;
+    private final ReviewAssistService reviewAssistService;
 
     @Operation(summary = "分页查询证据",
             description = "支持按项目/事项/状态/类型/可靠性过滤；onlyMine=true 只看自己提交的；todoOnly=true 看待我复核的")
@@ -102,6 +105,28 @@ public class EvidenceController {
     @GetMapping("/{id}/flows")
     public Result<List<FlowVO>> flows(@PathVariable Long id) {
         return Result.success(evidenceService.flowList(id));
+    }
+
+    /**
+     * AI 复核提示
+     *
+     * <p>为什么用 GET 而不是 POST：它是只读操作（不改任何业务数据），
+     * 幂等，可以被浏览器缓存和预取。虽然内部可能触发一次模型调用，
+     * 但"调用成本"不是 REST 语义要考虑的事。
+     *
+     * <p>为什么加 @Log：AI 参与审计判断是敏感操作。
+     * 谁在什么时候、对哪条证据、请求过 AI 提示，必须能追溯 ——
+     * 这是 AI 治理的基本要求，也是"AI 不替代人"的制度保障：
+     * 事后检查底稿时，能分清哪些判断有人工痕迹、哪些曾被 AI 提示影响。
+     */
+    @Log(module = "AI复核助手", value = "生成复核提示")
+    @Operation(summary = "AI 复核提示",
+            description = "依据证据事实与审计准则生成复核关注点。默认走本地规则引擎；"
+                    + "配置 audit.ai.enabled=true 后走大模型，调用失败自动降级。"
+                    + "结果仅供参考，不构成审计结论")
+    @GetMapping("/{id}/review-assistant")
+    public Result<ReviewSuggestion> reviewAssistant(@PathVariable Long id) {
+        return Result.success(reviewAssistService.suggest(id));
     }
 
     @Log(module = "审计证据", value = "导出证据清单")
