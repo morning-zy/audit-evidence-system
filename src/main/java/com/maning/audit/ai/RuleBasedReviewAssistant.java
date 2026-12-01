@@ -39,8 +39,14 @@ import java.util.List;
  */
 public class RuleBasedReviewAssistant implements ReviewAssistant {
 
-    /** 最多返回几条，避免提示面板变成一堵墙 */
-    private static final int MAX_HINTS = 6;
+    /**
+     * 最多返回几条。
+     *
+     * <p>原来是 6 条，实测发现"上一轮复核意见"因为排在 INFO 组末尾被截掉 ——
+     * 而那条恰恰是复核人最需要的上下文。放宽到 8：面板仍然一屏能看完，
+     * 又不至于把有用信息挤出去。
+     */
+    private static final int MAX_HINTS = 8;
 
     @Override
     public String source() {

@@ -198,8 +198,8 @@ class RuleBasedReviewAssistantTest {
         }
 
         @Test
-        @DisplayName("最多 6 条，避免提示面板变成一堵墙")
-        void maxSixHints() {
+        @DisplayName("最多 8 条，避免提示面板变成一堵墙")
+        void maxHints() {
             var h = hints(base()
                     .hasAttachment(false)
                     .reliabilityCode(1).reliabilityGrade("D")
@@ -211,7 +211,7 @@ class RuleBasedReviewAssistantTest {
                     .rejectCount(3)
                     .recentComments(List.of("上一轮意见"))
                     .build());
-            assertThat(h).hasSizeLessThanOrEqualTo(6);
+            assertThat(h).hasSizeLessThanOrEqualTo(8);
         }
 
         @Test

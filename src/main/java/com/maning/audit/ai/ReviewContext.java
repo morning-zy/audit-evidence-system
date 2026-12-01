@@ -26,7 +26,7 @@ import java.util.List;
  * 没填哪些"一眼可见。
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 public class ReviewContext {
 
     /* ---------------- 证据本体 ---------------- */
