@@ -140,9 +140,15 @@ docker compose up -d mysql redis
 
 # 2. 启动应用（默认 dev profile，已按上面的端口配好）
 mvn spring-boot:run
+
+# 端口被环境变量顶掉时（症状：日志说启动成功但 8090 打不开），显式指定：
+mvn spring-boot:run -Dspring-boot.run.arguments="--server.port=8090"
 ```
 
 Windows + Git Bash 下如果 `mvn` 交互异常，用仓库里的包装脚本 `./mvn-bash.sh`，参数与 `mvn` 完全一致。
+
+> 第一次跑卡住了看 [`docs/从零启动-手把手.md`](docs/从零启动-手把手.md)，
+> 那里面把 Docker 起不来（WSL 服务被禁用）、端口错位、等 healthy 这几个坑都写成了对照表。
 
 ### 接口文档
 
