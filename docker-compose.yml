@@ -8,7 +8,6 @@
 #   docker compose down -v    停止并清空数据（数据库重置）
 #
 # 访问：http://localhost:8090/api/ui
-#      （8090 不可用时：APP_PORT=18080 docker compose up -d，访问 18080）
 # 账号：admin / 123456
 # ============================================================
 
@@ -101,13 +100,7 @@ services:
       REDIS_PORT: "6379"
       TZ: Asia/Shanghai
     ports:
-      # 宿主机端口可用 APP_PORT 覆盖，容器内固定 8090。
-      # 为什么需要：部分机器上 8090 落进了 Windows 端口排除段
-      # （netsh int ipv4 show excludedportrange protocol=tcp 可查），
-      # bind 会被系统拒绝，但报错写成 "already in use"。
-      #   APP_PORT=18080 docker compose up -d
-      # 详见 docs/启动与排查手册.md 第五节第 6 条。
-      - "${APP_PORT:-8090}:8090"
+      - "8090:8090"
     # 内存上限不是微调，是防 OOM 的必需品。
     # Dockerfile 里用 -XX:MaxRAMPercentage=75.0：容器不限内存时，
     # JVM 读到的是宿主机总内存，4G 的虚拟机会把堆算成 3G，
