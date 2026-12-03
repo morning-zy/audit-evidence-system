@@ -104,7 +104,7 @@ git clone https://github.com/morning-zy/audit-evidence-system.git
 sudo apt install -y open-vm-tools open-vm-tools-desktop
 ```
 
-VMware 菜单：虚拟机 → 设置 → 选项 → 共享文件夹 → 添加宿主机目录（比如 `E:\WorkBuddy\workbuddy-resource`）。
+VMware 菜单：虚拟机 → 设置 → 选项 → 共享文件夹 → 添加宿主机目录（选项目所在的上一级目录，比如 `D:\projects`）。
 
 然后：
 
@@ -120,8 +120,8 @@ ls /mnt/hgfs                      # 能看到共享的目录名
 ### 路 C：scp（虚拟机开了 ssh 服务才行）
 
 ```bash
-# 在宿主机执行
-scp -r /e/WorkBuddy/workbuddy-resource/audit-evidence-system 用户名@虚拟机IP:~/
+# 在宿主机执行（路径换成你自己的项目目录）
+scp -r ~/projects/audit-evidence-system 用户名@虚拟机IP:~/
 ```
 
 ---
